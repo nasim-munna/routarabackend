@@ -1,0 +1,15 @@
+[Unit]
+Description=PeopleTracker Django (WebSocket/ASGI via Daphne)
+After=network.target postgresql.service redis-server.service
+
+[Service]
+User=tracking
+Group=tracking
+WorkingDirectory=/opt/peopletracker
+EnvironmentFile=/opt/peopletracker/.env
+Environment=DJANGO_SETTINGS_MODULE=config.settings.prod
+ExecStart=/opt/peopletracker/.venv/bin/daphne -b 127.0.0.1 -p 8001 config.asgi:application
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

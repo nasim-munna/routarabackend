@@ -1,0 +1,142 @@
+"""
+One WebSocket connection handles both live-location updates and presence
+heartbeats - mirroring how the legacy Kotlin app kept a single STOMP
+connection open (via LocationForegroundService) and multiplexed several
+destinations (/app/location, /app/heartbeat) over it. Message shape:
+
+    {"type": "location.update", "lat": 23.81, "lng": 90.41}
+    {"type": "heartbeat"}
+"""
+
+import json
+import time
+
+from channels.generic.websocket import AsyncJsonWebsocketConsumer
+from django.conf import settings
+
+from common.roles import Role
+
+from .redis_client import LIVE_INDEX_KEY, get_async_client, live_location_key
+
+# Every connected socket used to join one global "tracking" group, so a
+# single location ping fanned out to every connected client - Employees
+# included, even though _can_view() always drops it for them. At real scale
+# (hundreds of concurrently checked-in Employees, each ping every ~5s) that's
+# O(senders x all-connected-sockets) message dispatches for a value only the
+# Admin/Super Admin/Manager viewers ever consume. Scoping group membership to
+# only those roles turns it into O(senders x actual-viewers) instead -
+# Employees now only ever SEND on this socket, never subscribe to broadcasts.
+TRACKING_ALL_GROUP = "tracking_all"
+
+
+def _division_group(division_id):
+    return f"tracking_division_{division_id}"
+
+
+class TrackingConsumer(AsyncJsonWebsocketConsumer):
+    async def connect(self):
+        user = self.scope["user"]
+        if user.is_anonymous or getattr(user, "is_deleted", False):
+            await self.close(code=4401)
+            return
+
+        self.user = user
+        self.user_id = user.id
+        await self._join_viewer_group()
+        await self.accept()
+
+    async def disconnect(self, close_code):
+        # Deliberately not clearing presence/location here - both are
+        # timeout-based (Redis TTL), matching the legacy design where
+        # disconnect never affected presence/location cache state either.
+        await self._leave_viewer_group()
+
+    async def _join_viewer_group(self):
+        if self.user.role in (Role.SUPER_ADMIN, Role.ADMIN):
+            await self.channel_layer.group_add(TRACKING_ALL_GROUP, self.channel_name)
+        elif self.user.role == Role.MANAGER and self.user.division_id:
+            await self.channel_layer.group_add(_division_group(self.user.division_id), self.channel_name)
+        # Employees join nothing - they only ever send updates on this socket.
+
+    async def _leave_viewer_group(self):
+        if self.user.role in (Role.SUPER_ADMIN, Role.ADMIN):
+            await self.channel_layer.group_discard(TRACKING_ALL_GROUP, self.channel_name)
+        elif self.user.role == Role.MANAGER and self.user.division_id:
+            await self.channel_layer.group_discard(_division_group(self.user.division_id), self.channel_name)
+
+    async def receive_json(self, content, **kwargs):
+        message_type = content.get("type")
+        if message_type == "location.update":
+            await self._handle_location_update(content)
+        elif message_type == "heartbeat":
+            await self._handle_heartbeat()
+
+    async def _handle_location_update(self, content):
+        lat, lng = content.get("lat"), content.get("lng")
+        if lat is None or lng is None:
+            return
+
+        # Internal cache payload (read back by location/tasks.py's flush
+        # job) - kept separate from the client-facing broadcast shape below.
+        cache_payload = {"lat": lat, "lng": lng, "synced_at": time.time()}
+
+        client = get_async_client()
+        await client.set(
+            live_location_key(self.user_id),
+            json.dumps(cache_payload),
+            ex=settings.LOCATION_SNAPSHOT_FLUSH_INTERVAL_SECONDS,
+        )
+        await client.sadd(LIVE_INDEX_KEY, self.user_id)
+
+        # Client-facing broadcast: matches the legacy LocationPayload.kt
+        # shape/field names exactly (camelCase by hand - Channels consumers
+        # bypass DRF's renderer) so the Kotlin app's existing MapFragment
+        # rendering logic keeps working unchanged. self.user is the full
+        # authenticated User instance already loaded by JWTAuthMiddleware
+        # at connect time, so this needs no extra DB query.
+        broadcast_payload = {
+            "userId": self.user_id,
+            "latitude": lat,
+            "longitude": lng,
+            "name": self.user.get_full_name(),
+            "email": self.user.email,
+            "phone": self.user.phone,
+            "divisionId": self.user.division_id,
+            "districtId": self.user.district_id,
+            "syncTime": int(time.time() * 1000),
+        }
+
+        await self.channel_layer.group_send(
+            TRACKING_ALL_GROUP, {"type": "tracking.broadcast", "payload": broadcast_payload}
+        )
+        if self.user.division_id:
+            await self.channel_layer.group_send(
+                _division_group(self.user.division_id), {"type": "tracking.broadcast", "payload": broadcast_payload}
+            )
+
+    async def _handle_heartbeat(self):
+        from asgiref.sync import sync_to_async
+
+        from presence.utils import record_heartbeat
+
+        await sync_to_async(record_heartbeat)(self.user_id)
+
+    async def tracking_broadcast(self, event):
+        """Handler for group_send({"type": "tracking.broadcast", ...}) - only
+        Admin/Super Admin/Manager sockets are ever group members now, so this
+        mostly just relays. _can_view stays as defense in depth (e.g. a
+        Manager whose division changed mid-connection would still be
+        filtered correctly rather than relying solely on stale group
+        membership until their next reconnect)."""
+        payload = event["payload"]
+        if not self._can_view(payload):
+            return
+        await self.send_json(payload)
+
+    def _can_view(self, payload):
+        role = self.user.role
+        if role in (Role.SUPER_ADMIN, Role.ADMIN):
+            return True
+        if role == Role.MANAGER:
+            return payload.get("divisionId") == self.user.division_id
+        return False

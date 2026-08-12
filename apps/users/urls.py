@@ -1,0 +1,21 @@
+from django.urls import path
+from rest_framework_simplejwt.views import TokenRefreshView
+
+from . import views
+
+urlpatterns = [
+    # Auth
+    path("auth/login", views.LoginView.as_view(), name="login"),
+    path("auth/token/refresh", TokenRefreshView.as_view(), name="token-refresh"),
+
+    # User management
+    path("user/create/admin", views.CreateAdminView.as_view(), name="create-admin"),
+    path("user/create/manager", views.CreateManagerView.as_view(), name="create-manager"),
+    path("user/create/employee", views.CreateEmployeeView.as_view(), name="create-employee"),
+    path("user/account/complete", views.CompleteAccountView.as_view(), name="complete-account"),
+    path("user/me", views.MeView.as_view(), name="me"),
+    path("user/others", views.OthersListView.as_view(), name="others"),
+    path("user/update/personal-info/<int:user_id>", views.UpdatePersonalInfoView.as_view(), name="update-personal-info"),
+    path("user/update/password/<int:user_id>", views.UpdatePasswordView.as_view(), name="update-password"),
+    path("user/delete/<int:user_id>", views.DeleteUserView.as_view(), name="delete-user"),
+]

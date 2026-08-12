@@ -1,0 +1,172 @@
+from django.conf import settings
+from django.contrib.auth.password_validation import validate_password
+from rest_framework import serializers
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+
+from common.exceptions import AuthException, ClientException
+from company.models import District, Division
+
+from .models import User
+
+
+def _validate_password_window(password):
+    if not (settings.PASSWORD_LENGTH_MINIMUM <= len(password) <= settings.PASSWORD_LENGTH_MAXIMUM):
+        raise ClientException(
+            f"Password length must be {settings.PASSWORD_LENGTH_MINIMUM} to "
+            f"{settings.PASSWORD_LENGTH_MAXIMUM} characters long."
+        )
+
+
+class UserSerializer(serializers.ModelSerializer):
+    division_name = serializers.CharField(source="division.name", read_only=True, default=None)
+    district_name = serializers.CharField(source="district.name", read_only=True, default=None)
+    active = serializers.SerializerMethodField()
+    last_active_at = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = (
+            "id", "first_name", "last_name", "email", "phone", "date_of_birth", "nid",
+            "address_line", "division", "division_name", "district", "district_name",
+            "role", "is_account_completed", "active", "last_active_at",
+            "created_at", "updated_at",
+        )
+        read_only_fields = fields
+
+    def get_active(self, obj):
+        from presence.utils import is_user_active
+
+        return is_user_active(obj.id)
+
+    def get_last_active_at(self, obj):
+        from presence.utils import get_last_active_at
+
+        return get_last_active_at(obj.id)
+
+
+class PeopleTrackerTokenObtainPairSerializer(TokenObtainPairSerializer):
+    """Adds role/division_id claims to the JWT and returns
+    is_account_completed alongside the tokens (parity with the legacy
+    LoginResponse{accessToken, isAccountCompleted}), plus rejects
+    soft-deleted accounts the same way the old AuthenticationServiceImpl did."""
+
+    @classmethod
+    def get_token(cls, user):
+        token = super().get_token(user)
+        token["role"] = user.role
+        token["division_id"] = user.division_id
+        return token
+
+    def validate(self, attrs):
+        data = super().validate(attrs)
+        if self.user.is_deleted:
+            raise AuthException("User not found in the system, or might be deleted.")
+        data["is_account_completed"] = self.user.is_account_completed
+        data["role"] = self.user.role
+        return data
+
+
+class CreateUserSerializer(serializers.ModelSerializer):
+    """Used for create-admin/create-manager/create-employee. The role isn't
+    a client-supplied field - the view sets it based on which endpoint was
+    called (matching the legacy design where role comes from the resource
+    layer, not the request body)."""
+
+    confirm_password = serializers.CharField(write_only=True)
+    password = serializers.CharField(write_only=True)
+
+    class Meta:
+        model = User
+        fields = ("id", "first_name", "last_name", "email", "password", "confirm_password")
+
+    def validate(self, attrs):
+        if attrs["password"] != attrs.pop("confirm_password"):
+            raise ClientException("Password does not match.")
+        _validate_password_window(attrs["password"])
+        validate_password(attrs["password"])
+        return attrs
+
+    def create(self, validated_data):
+        role = self.context["role"]
+        password = validated_data.pop("password")
+        return User.objects.create_user(role=role, password=password, **validated_data)
+
+
+class CompleteAccountSerializer(serializers.Serializer):
+    phone = serializers.CharField()
+    date_of_birth = serializers.CharField()
+    nid = serializers.CharField()
+    address_line = serializers.CharField(required=False, allow_blank=True)
+    division = serializers.PrimaryKeyRelatedField(queryset=Division.objects.all())
+    district = serializers.PrimaryKeyRelatedField(queryset=District.objects.all())
+    password = serializers.CharField(write_only=True)
+    confirm_password = serializers.CharField(write_only=True)
+
+    def validate(self, attrs):
+        if attrs["password"] != attrs["confirm_password"]:
+            raise ClientException("Password does not match.")
+        _validate_password_window(attrs["password"])
+        user = self.context["request"].user
+        validate_password(attrs["password"], user=user)
+
+        if User.objects.exclude(pk=user.pk).filter(phone=attrs["phone"]).exists():
+            raise ClientException("Phone number belongs to another user.")
+        if User.objects.exclude(pk=user.pk).filter(nid=attrs["nid"]).exists():
+            raise ClientException("NID number belongs to another user.")
+        return attrs
+
+    def save(self, **kwargs):
+        user = self.context["request"].user
+        data = self.validated_data
+        user.phone = data["phone"]
+        user.date_of_birth = data["date_of_birth"]
+        user.nid = data["nid"]
+        user.address_line = data.get("address_line", "")
+        user.division = data["division"]
+        user.district = data["district"]
+        user.set_password(data["password"])
+        user.is_account_completed = True
+        user.save()
+        return user
+
+
+class UpdatePersonalInfoSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = User
+        fields = (
+            "first_name", "last_name", "email", "phone", "date_of_birth",
+            "nid", "address_line", "division", "district",
+        )
+
+    def validate_email(self, value):
+        if User.objects.exclude(pk=self.instance.pk).filter(email=value).exists():
+            raise ClientException("Email address belongs to another user.")
+        return value
+
+    def validate_phone(self, value):
+        if value and User.objects.exclude(pk=self.instance.pk).filter(phone=value).exists():
+            raise ClientException("Phone number belongs to another user.")
+        return value
+
+    def validate_nid(self, value):
+        if value and User.objects.exclude(pk=self.instance.pk).filter(nid=value).exists():
+            raise ClientException("NID number belongs to another user.")
+        return value
+
+
+class UpdatePasswordSerializer(serializers.Serializer):
+    password = serializers.CharField(write_only=True)
+    confirm_password = serializers.CharField(write_only=True)
+
+    def validate(self, attrs):
+        if attrs["password"] != attrs["confirm_password"]:
+            raise ClientException("Password does not match.")
+        _validate_password_window(attrs["password"])
+        validate_password(attrs["password"], user=self.context["target_user"])
+        return attrs
+
+    def save(self, **kwargs):
+        user = self.context["target_user"]
+        user.set_password(self.validated_data["password"])
+        user.save(update_fields=["password", "updated_at"])
+        return user

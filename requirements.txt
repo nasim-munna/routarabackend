@@ -1,0 +1,42 @@
+# Core
+Django>=5.1,<5.2
+psycopg[binary]>=3.2
+
+# REST API
+djangorestframework>=3.15
+djangorestframework-simplejwt>=5.4
+djangorestframework-camel-case>=1.4.2
+drf-spectacular>=0.28
+django-cors-headers>=4.6
+django-filter>=24.3
+
+# Real-time
+channels>=4.2
+channels-redis>=4.2
+daphne>=4.1
+
+# Background jobs
+celery>=5.4
+django-celery-beat>=2.7
+# Pinned below 6.x: channels-redis 4.3.0 was built/tested against older
+# redis-py releases, and redis-py 7.x/8.x changed timeout handling on
+# blocking commands (BRPOP/BLPOP) in a way that causes spurious
+# "Timeout reading from Redis" errors on Channels' long-lived listen loop.
+redis>=5.0,<6.0
+
+# Geospatial (requires system GDAL/GEOS/PROJ libraries)
+# On Ubuntu: apt install binutils libproj-dev gdal-bin postgis
+# GeoDjango (django.contrib.gis) ships with Django itself - no separate pip package needed.
+
+# Push notifications
+firebase-admin>=6.9
+
+# Ops
+gunicorn>=23.0
+python-dotenv>=1.0
+whitenoise>=6.8
+
+# Testing
+pytest>=8.3
+pytest-django>=4.9
+factory-boy>=3.3

@@ -1,0 +1,25 @@
+from rest_framework.views import APIView
+
+from common.response import success_response
+from common.roles import Role
+
+from . import services
+
+
+class DashboardStatsView(APIView):
+    """Single endpoint, response shape depends on the caller's role - the
+    Kotlin app's home-screen dashboard (already built for the 3-role system)
+    will need a small update to consume the Manager/Employee shapes too as
+    part of the app-repointing work in Phase 10."""
+
+    def get(self, request):
+        user = request.user
+
+        if user.role in (Role.SUPER_ADMIN, Role.ADMIN):
+            data = services.get_admin_dashboard_stats()
+        elif user.role == Role.MANAGER:
+            data = services.get_manager_dashboard_stats(user)
+        else:
+            data = services.get_employee_dashboard_stats(user)
+
+        return success_response("Dashboard stats retrieved successfully.", data)

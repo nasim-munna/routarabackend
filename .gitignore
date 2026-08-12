@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.env
+/staticfiles/
+/media/*
+!/media/.gitkeep
+db.sqlite3
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+ezma_firebase_service_account.json
