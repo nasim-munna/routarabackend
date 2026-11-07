@@ -425,3 +425,76 @@ def test_operator_cannot_see_staff_or_their_data(world):
     assert client.get(f"/api/v1/location/snapshots/{world.rep.id}").status_code == 403
     for url in ("/api/v1/dashboard/overview", "/api/v1/orders", "/api/v1/distributors", "/api/v1/location/live", "/api/v1/attendance/roster"):
         assert client.get(url).status_code == 403
+
+
+def sales(client, **params):
+    return data(client.get("/api/v1/reports/sales", params))["rows"]
+
+
+def test_sales_report_by_rep_counts_live_orders_and_delivered_value(world):
+    world.stock(50)
+    world.deliver(world.order(), quantity=5)
+    world.order()
+    Order.objects.filter(pk=world.order().pk).update(status=Order.Status.CANCELLED)
+
+    row = sales(client_for(world.admin), group="rep")[0]
+
+    assert (row["name"], row["orders"], row["delivered"]) == ("r", 2, "90.00")
+
+
+def test_sales_report_groups(world):
+    world.stock(50)
+    world.deliver(world.order())
+    admin = client_for(world.admin)
+
+    assert sales(admin, group="outlet")[0]["name"] == "Shop"
+    assert sales(admin, group="territory")[0]["name"] == "Home"
+    assert sales(admin, group="distributor")[0]["name"] == "Alpha"
+
+    product = sales(admin, group="product")[0]
+    assert (product["name"], product["units"], product["deliveredUnits"], product["ordered"], product["delivered"]) == ("Crackers", 10, 10, "180.00", "180.00")
+
+
+def test_sales_report_date_range_and_bad_input(world):
+    world.order()
+    admin = client_for(world.admin)
+    earlier = str(business_date() - timedelta(days=40))
+    before = str(business_date() - timedelta(days=39))
+
+    assert sales(admin, **{"from": earlier, "to": before}) == []
+    assert admin.get("/api/v1/reports/sales", {"from": str(business_date()), "to": earlier}).status_code == 400
+    assert admin.get("/api/v1/reports/sales", {"group": "nonsense"}).status_code == 400
+
+
+def test_sales_report_stays_in_scope(world):
+    world.order()
+
+    assert sales(client_for(world.other_operator)) == []
+    assert sales(client_for(world.other_operator), distributor=world.dist.id) == []
+    assert len(sales(client_for(world.operator))) == 1
+    assert len(sales(client_for(world.manager))) == 1
+    assert client_for(world.rep).get("/api/v1/reports/sales").status_code == 403
+
+
+def test_manager_sales_exclude_other_divisions_of_a_shared_distributor(world):
+    world.dist.territories.add(world.outlet.territory, Territory.objects.get(code="T2"))
+    Outlet.objects.filter(pk=world.outlet.pk).update(territory=Territory.objects.get(code="T2"))
+    world.order()
+
+    assert sales(client_for(world.manager)) == []
+
+
+def test_stock_and_money_summaries(world):
+    world.stock(10)
+    world.deliver(world.order(), quantity=5, collected="50.00")
+    admin = client_for(world.admin)
+
+    stock = next(row for row in data(admin.get("/api/v1/reports/stock-summary")) if row["name"] == "Alpha")
+    assert (stock["units"], stock["value"]) == (5, "90.00")
+
+    row = next(row for row in data(admin.get("/api/v1/reports/money-summary")) if row["name"] == "Alpha")
+    assert (row["sold"], row["collected"], row["outletDue"]) == ("90.00", "50.00", "40.00")
+
+    assert [row["name"] for row in data(client_for(world.manager).get("/api/v1/reports/stock-summary"))] == ["Alpha"]
+    assert client_for(world.operator).get("/api/v1/reports/stock-summary").status_code == 403
+    assert client_for(world.operator).get("/api/v1/reports/money-summary").status_code == 403

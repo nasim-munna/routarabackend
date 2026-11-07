@@ -398,7 +398,9 @@ def test_day_end_blocks_later_work_but_accepts_earlier_offline_work(world):
     client_for(world.rep).post("/api/v1/field/day-end")
     client_for(world.rep).post("/api/v1/field/day-end")  # safe to repeat
 
-    results = sync(world.rep, orders=[world.order(capturedAt=before), world.order()])["orders"]
+    after = (timezone.now() + timedelta(seconds=1)).isoformat()  # clear of the clock's tick on Windows
+
+    results = sync(world.rep, orders=[world.order(capturedAt=before), world.order(capturedAt=after)])["orders"]
 
     assert DayEnd.objects.count() == 1
     assert [row["ok"] for row in results] == [True, False]

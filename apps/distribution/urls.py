@@ -20,5 +20,8 @@ urlpatterns = [
     path("outlet-dues", views.OutletDuesView.as_view(), name="outlet-dues"),
     path("outlet-payments", views.OutletPaymentView.as_view(), name="outlet-payments"),
     path("reports/order-vs-delivery", views.OrderVsDeliveryView.as_view(), name="order-vs-delivery"),
+    path("reports/sales", views.SalesReportView.as_view(), name="sales-report"),
+    path("reports/stock-summary", views.StockSummaryView.as_view(), name="stock-summary"),
+    path("reports/money-summary", views.MoneySummaryView.as_view(), name="money-summary"),
     *router.urls,
 ]

@@ -32,11 +32,12 @@ class InvoiceLineSerializer(_NamedLine):
 
 class PrimaryInvoiceSerializer(serializers.ModelSerializer):
     distributor_name = serializers.CharField(source="distributor.name", read_only=True)
+    distributor_address = serializers.CharField(source="distributor.address", read_only=True)
     lines = InvoiceLineSerializer(many=True, read_only=True)
 
     class Meta:
         model = PrimaryInvoice
-        fields = ("id", "number", "distributor", "distributor_name", "date", "status", "total", "lines")
+        fields = ("id", "number", "distributor", "distributor_name", "distributor_address", "date", "status", "total", "lines")
         read_only_fields = fields
 
 
@@ -57,14 +58,18 @@ class DeliveryLineSerializer(_NamedLine):
 
 class DeliverySerializer(serializers.ModelSerializer):
     outlet_name = serializers.CharField(source="outlet.name", read_only=True)
+    outlet_address = serializers.CharField(source="outlet.address", read_only=True)
     distributor_name = serializers.CharField(source="distributor.name", read_only=True)
+    distributor_address = serializers.CharField(source="distributor.address", read_only=True)
+    distributor_phone = serializers.CharField(source="distributor.phone", read_only=True)
     lines = DeliveryLineSerializer(many=True, read_only=True)
     collected = serializers.SerializerMethodField()
 
     class Meta:
         model = Delivery
         fields = (
-            "id", "number", "order", "outlet", "outlet_name", "distributor", "distributor_name", "date",
+            "id", "number", "order", "outlet", "outlet_name", "outlet_address", "distributor", "distributor_name",
+            "distributor_address", "distributor_phone", "date",
             "gross_total", "discount_amount", "total", "collected", "lines",
         )
         read_only_fields = fields

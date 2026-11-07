@@ -20,7 +20,7 @@ from fieldwork.serializers import OrderSerializer
 from planning.services import parse_month
 from trade.models import Distributor, Outlet
 
-from . import services
+from . import reports, services
 from .models import DamageClaim, Delivery, Deposit, Indent, PrimaryInvoice, StockMovement
 from .serializers import (
     ClaimInput,
@@ -292,6 +292,44 @@ class OutletPaymentView(APIView):
             raise ClientException("Enter an amount above zero.")
         services.take_payment(request.user, distributor.pk, outlet, amount)
         return success_response("Payment recorded.", services.outlet_dues(distributor.pk))
+
+
+class SalesReportView(DistributionView):
+    def get(self, request):
+        params = request.query_params
+        today = business_date()
+        first = parse_date(params.get("from") or "") or today.replace(day=1)
+        last = parse_date(params.get("to") or "") or today
+        if first > last:
+            raise ClientException("The start date must be before the end date.")
+
+        group = params.get("group") or "rep"
+        if group not in reports.GROUPS:
+            raise ClientException("Choose a valid report grouping.")
+
+        orders = Order.objects.filter(
+            status=Order.Status.SUBMITTED, date__range=(first, last), distributor__in=visible_distributors(request.user)
+        )
+        if request.user.role == Role.MANAGER:
+            orders = orders.filter(outlet__territory__division_id=request.user.division_id)
+        if params.get("distributor"):
+            orders = orders.filter(distributor_id=params["distributor"])
+
+        return success_response(data={"from": first, "to": last, "group": group, "rows": reports.sales_report(orders, group)})
+
+
+class StockSummaryView(APIView):
+    permission_classes = [role_required(*MANAGER_UP)]
+
+    def get(self, request):
+        return success_response(data=reports.stock_summary(visible_distributors(request.user).order_by("name")))
+
+
+class MoneySummaryView(APIView):
+    permission_classes = [role_required(*MANAGER_UP)]
+
+    def get(self, request):
+        return success_response(data=reports.money_summary(list(visible_distributors(request.user).order_by("name"))))
 
 
 class OrderVsDeliveryView(DistributionView):
