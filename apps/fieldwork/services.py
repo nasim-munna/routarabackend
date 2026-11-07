@@ -1,7 +1,7 @@
 """The rules for field work, kept out of the views so sync and tests share them."""
 
 from datetime import timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.db import transaction
 from django.db.models import Count, Q, Sum
@@ -19,6 +19,7 @@ from trade.models import Distributor, Outlet, OutletChannel
 from .models import DayEnd, FieldSettings, NonProductiveReason, Order, OrderLine, Visit
 
 CLOCK_TOLERANCE = timedelta(minutes=5)
+CENTS = Decimal("0.01")
 
 
 def _captured_at(value):
@@ -103,6 +104,27 @@ def _price_on(product_id, day):
     return ProductPrice.objects.filter(product_id=product_id, effective_from__lte=day).order_by("-effective_from").first()
 
 
+def _discount_percent(data):
+    """The rep chooses, up to the admin's limit. An order that was fine when
+    taken offline can still be refused here if the limit has since dropped."""
+
+    raw = data.get("discountPercent") or 0
+    try:
+        percent = Decimal(str(raw))
+    except InvalidOperation:
+        raise ClientException("Discount must be a number.")
+    if not percent.is_finite() or percent < 0:
+        raise ClientException("Discount must be a number.")
+
+    # A brand-new settings row holds the plain default rather than a Decimal.
+    limit = Decimal(str(FieldSettings.load().max_discount_percent))
+    if percent > limit:
+        if not limit:
+            raise ClientException("Discounts are turned off.")
+        raise ClientException(f"Discount can't be more than {limit.normalize():f}%.")
+    return percent.quantize(CENTS, ROUND_HALF_UP)
+
+
 def record_order(user, data):
     """Line prices come from the price list for that day, never from the
     phone, so a stale or altered app can't change what an order is worth."""
@@ -129,7 +151,9 @@ def record_order(user, data):
     if kind not in Order.Kind.values:
         raise ClientException("Unknown order type.")
 
-    built, total, seen = [], Decimal("0"), set()
+    percent = _discount_percent(data)
+
+    built, gross, seen = [], Decimal("0"), set()
     for line in lines:
         product_id, quantity = line.get("productId"), line.get("quantity")
         if product_id in seen:
@@ -142,8 +166,10 @@ def record_order(user, data):
         if price is None:
             raise ClientException("One of these products isn't available at a price.")
         amount = price.trade_price * quantity
-        total += amount
+        gross += amount
         built.append(OrderLine(product=product, quantity=quantity, trade_price=price.trade_price, mrp=price.mrp, amount=amount))
+
+    discount = (gross * percent / 100).quantize(CENTS, ROUND_HALF_UP)
 
     order = Order.objects.create(
         client_id=data["clientId"],
@@ -154,7 +180,10 @@ def record_order(user, data):
         date=day,
         captured_at=moment,
         kind=kind,
-        total=total,
+        gross_total=gross,
+        discount_percent=percent,
+        discount_amount=discount,
+        total=gross - discount,
         note=str(data.get("note") or "")[:300],
     )
     for line in built:

@@ -61,6 +61,7 @@ class BootstrapView(FieldView):
     def get(self, request):
         user = request.user
         day = business_date()
+        rules = FieldSettings.load()
 
         outlets = Outlet.objects.filter(territory_id=user.territory_id, is_active=True).select_related("channel")
         beats = Beat.objects.filter(territory_id=user.territory_id, is_active=True).prefetch_related("stops")
@@ -70,7 +71,9 @@ class BootstrapView(FieldView):
         return success_response(
             data={
                 "date": day,
-                "visit_radius_m": FieldSettings.load().order_radius_m,
+                "visit_radius_m": rules.order_radius_m,
+                "photo_required": rules.photo_required,
+                "max_discount_percent": float(rules.max_discount_percent),
                 "territory": user.territory.name if user.territory else None,
                 "today_beat": today.id if today else None,
                 "beats": [
@@ -211,6 +214,8 @@ class OrderViewSet(_StaffScopedViewSet):
     @action(detail=True, methods=["post"])
     def cancel(self, request, pk=None):
         order = self.get_object()
+        if hasattr(order, "delivery"):
+            raise ClientException("This order has been delivered, so it can't be cancelled.")
         if order.status == Order.Status.CANCELLED:
             raise ClientException("This order is already cancelled.")
         order.status = Order.Status.CANCELLED

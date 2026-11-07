@@ -4,7 +4,8 @@ from rest_framework.response import Response
 
 from common.dates import business_date
 from common.exceptions import ClientException
-from common.viewsets import SetupViewSet
+from common.roles import Role
+from common.viewsets import STAFF_ROLES, SetupViewSet
 
 from .models import Category, Product, ProductPrice
 from .serializers import CategorySerializer, ProductPriceSerializer, ProductSerializer
@@ -28,6 +29,7 @@ class CategoryViewSet(SetupViewSet):
 
 
 class ProductViewSet(SetupViewSet):
+    read_roles = (*STAFF_ROLES, Role.DISTRIBUTOR)
     queryset = Product.objects.select_related("category")
     serializer_class = ProductSerializer
     filterset_fields = ["category", "is_active"]

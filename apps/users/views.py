@@ -13,6 +13,7 @@ from .models import User
 from .permissions import validate_admin_can_edit_target
 from .serializers import (
     CompleteAccountSerializer,
+    CreateOperatorSerializer,
     CreateUserSerializer,
     PeopleTrackerTokenObtainPairSerializer,
     UpdatePasswordSerializer,
@@ -68,6 +69,12 @@ class CreateManagerView(_CreateUserByRoleView):
 class CreateEmployeeView(_CreateUserByRoleView):
     permission_classes = [role_required(Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)]
     target_role = Role.EMPLOYEE
+
+
+class CreateOperatorView(_CreateUserByRoleView):
+    permission_classes = [role_required(Role.SUPER_ADMIN, Role.ADMIN)]
+    serializer_class = CreateOperatorSerializer
+    target_role = Role.DISTRIBUTOR
 
 
 class CompleteAccountView(APIView):

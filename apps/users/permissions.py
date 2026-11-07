@@ -8,8 +8,8 @@ def validate_admin_can_edit_target(current_user, target_user):
     the legacy UserServiceImpl.validatePermission() rule, extended for the
     new Manager role."""
 
-    if current_user.role == Role.ADMIN and target_user.role not in (Role.MANAGER, Role.EMPLOYEE):
-        raise ClientException("Admin can only modify Manager or Employee accounts.")
+    if current_user.role == Role.ADMIN and target_user.role not in (Role.MANAGER, Role.EMPLOYEE, Role.DISTRIBUTOR):
+        raise ClientException("Admin can only modify Manager, Employee or Distributor Operator accounts.")
 
 
 def validate_can_start_conversation(sender, receiver):

@@ -13,6 +13,7 @@ class Role(models.TextChoices):
     ADMIN = "ADMIN", "Admin"
     MANAGER = "MANAGER", "Manager"
     EMPLOYEE = "EMPLOYEE", "Employee"
+    DISTRIBUTOR = "DISTRIBUTOR", "Distributor Operator"
 
 
 # Roles other than SUPER_ADMIN/ADMIN that are considered "company-wide staff"

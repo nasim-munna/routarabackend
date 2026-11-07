@@ -34,6 +34,11 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedModel):
         "territory.Territory", on_delete=models.SET_NULL, null=True, blank=True, related_name="staff"
     )
 
+    distributor = models.ForeignKey(
+        "trade.Distributor", on_delete=models.PROTECT, null=True, blank=True, related_name="operators",
+        help_text="For Distributor Operators: the one distributor they work for.",
+    )
+
     role = models.CharField(max_length=20, choices=Role.choices, default=Role.EMPLOYEE)
 
     is_account_completed = models.BooleanField(default=False)

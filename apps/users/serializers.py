@@ -21,6 +21,7 @@ class UserSerializer(serializers.ModelSerializer):
     division_name = serializers.CharField(source="division.name", read_only=True, default=None)
     district_name = serializers.CharField(source="district.name", read_only=True, default=None)
     territory_name = serializers.CharField(source="territory.name", read_only=True, default=None)
+    distributor_name = serializers.CharField(source="distributor.name", read_only=True, default=None)
     active = serializers.SerializerMethodField()
     last_active_at = serializers.SerializerMethodField()
 
@@ -29,7 +30,7 @@ class UserSerializer(serializers.ModelSerializer):
         fields = (
             "id", "first_name", "last_name", "email", "phone", "date_of_birth", "nid",
             "address_line", "division", "division_name", "district", "district_name",
-            "territory", "territory_name",
+            "territory", "territory_name", "distributor", "distributor_name",
             "role", "is_account_completed", "active", "last_active_at",
             "created_at", "updated_at",
         )
@@ -92,6 +93,18 @@ class CreateUserSerializer(serializers.ModelSerializer):
         role = self.context["role"]
         password = validated_data.pop("password")
         return User.objects.create_user(role=role, password=password, **validated_data)
+
+
+class CreateOperatorSerializer(CreateUserSerializer):
+    """Operators work in the web panel, so they have no mobile setup step."""
+
+    class Meta(CreateUserSerializer.Meta):
+        fields = (*CreateUserSerializer.Meta.fields, "distributor")
+        extra_kwargs = {"distributor": {"required": True, "allow_null": False}}
+
+    def create(self, validated_data):
+        validated_data["is_account_completed"] = True
+        return super().create(validated_data)
 
 
 class CompleteAccountSerializer(serializers.Serializer):

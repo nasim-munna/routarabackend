@@ -9,6 +9,11 @@ class FieldSettings(TimeStampedModel):
 
     snapshot_minutes = models.PositiveIntegerField(default=15, validators=[MinValueValidator(1), MaxValueValidator(240)])
     order_radius_m = models.PositiveIntegerField(default=100, validators=[MinValueValidator(20), MaxValueValidator(2000)])
+    photo_required = models.BooleanField(default=False)
+    max_discount_percent = models.DecimalField(
+        max_digits=5, decimal_places=2, default=0, validators=[MinValueValidator(0), MaxValueValidator(100)],
+        help_text="Zero means reps can't give a discount.",
+    )
 
     @classmethod
     def load(cls):
@@ -74,7 +79,10 @@ class Order(TimeStampedModel):
     captured_at = models.DateTimeField()
     kind = models.CharField(max_length=20, choices=Kind.choices, default=Kind.REGULAR)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.SUBMITTED)
-    total = models.DecimalField(max_digits=14, decimal_places=2)
+    gross_total = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    discount_percent = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    discount_amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    total = models.DecimalField(max_digits=14, decimal_places=2, help_text="What the outlet pays, after discount.")
     note = models.CharField(max_length=300, blank=True)
 
     class Meta:

@@ -164,6 +164,98 @@ def test_order_is_priced_by_the_server(world):
     assert str(saved.lines.get().trade_price) == "18.00"
 
 
+def allow_discount(percent):
+    FieldSettings.objects.update_or_create(pk=1, defaults={"max_discount_percent": percent})
+
+
+def test_discount_comes_off_the_whole_order(world):
+    allow_discount(10)
+
+    sync(world.rep, orders=[world.order(discountPercent=7.5)])
+
+    saved = Order.objects.get()
+    assert (str(saved.gross_total), str(saved.discount_percent)) == ("90.00", "7.50")
+    assert (str(saved.discount_amount), str(saved.total)) == ("6.75", "83.25")
+
+
+def test_discount_rounds_to_the_nearest_paisa(world):
+    allow_discount(10)
+    order = world.order(lines=[{"productId": world.product.id, "quantity": 1}], discountPercent=3.33)
+
+    sync(world.rep, orders=[order])
+
+    saved = Order.objects.get()
+    assert (str(saved.discount_amount), str(saved.total)) == ("0.60", "17.40")
+
+
+def test_no_discount_keeps_the_full_price(world):
+    sync(world.rep, orders=[world.order()])
+
+    saved = Order.objects.get()
+    assert (str(saved.gross_total), str(saved.discount_amount), str(saved.total)) == ("90.00", "0.00", "90.00")
+
+
+def test_discount_above_the_limit_is_refused(world):
+    allow_discount(10)
+
+    result = sync(world.rep, orders=[world.order(discountPercent=10.5)])["orders"][0]
+
+    assert result["ok"] is False and "more than 10%" in result["error"]
+    assert Order.objects.count() == 0
+
+
+def test_discount_is_off_until_an_admin_allows_it(world):
+    result = sync(world.rep, orders=[world.order(discountPercent=1)])["orders"][0]
+
+    assert result["ok"] is False and "turned off" in result["error"]
+
+
+@pytest.mark.parametrize("bad", [-5, "lots", "NaN", "Infinity"])
+def test_bad_discount_is_refused(world, bad):
+    allow_discount(10)
+
+    assert sync(world.rep, orders=[world.order(discountPercent=bad)])["orders"][0]["ok"] is False
+
+
+def test_discounted_value_counts_towards_sales_and_target(world):
+    allow_discount(10)
+    MonthlyTarget.objects.create(employee=world.rep, month=business_date().replace(day=1), amount="810.00")
+
+    sync(world.rep, orders=[world.order(discountPercent=10)])
+
+    body = data(client_for(world.rep).get("/api/v1/field/summary"))
+    assert body["today"]["value"] == "81.00"
+    assert body["month"]["percent"] == 10.0
+
+
+def test_panel_shows_the_discount(world):
+    allow_discount(10)
+    sync(world.rep, orders=[world.order(discountPercent=10)])
+
+    row = data(client_for(world.admin).get("/api/v1/orders"))["results"][0]
+
+    assert float(row["grossTotal"]) == 90 and float(row["discountPercent"]) == 10
+    assert float(row["discountAmount"]) == 9 and float(row["total"]) == 81
+
+
+def test_phone_gets_the_rules(world):
+    FieldSettings.objects.update_or_create(pk=1, defaults={"photo_required": True, "max_discount_percent": 12.5})
+
+    body = data(client_for(world.rep).get("/api/v1/field/bootstrap"))
+
+    assert body["photoRequired"] is True and body["maxDiscountPercent"] == 12.5
+
+
+def test_admin_sets_photo_and_discount_rules(world):
+    client = client_for(world.admin)
+    body = {"photoRequired": True, "maxDiscountPercent": "15.00"}
+
+    saved = data(client.patch("/api/v1/field-settings", body, format="json"))
+
+    assert saved["photoRequired"] is True and float(saved["maxDiscountPercent"]) == 15
+    assert client.patch("/api/v1/field-settings", {"maxDiscountPercent": "101"}, format="json").status_code == 400
+
+
 def test_order_uses_the_price_on_the_day_it_was_taken(world):
     ProductPrice.objects.create(product=world.product, trade_price="25.00", mrp="30.00", effective_from=business_date())
     yesterday = (timezone.now() - timedelta(days=1)).isoformat()

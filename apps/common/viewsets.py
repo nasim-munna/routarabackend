@@ -21,12 +21,13 @@ class SetupViewSet(viewsets.ModelViewSet):
     plans keep pointing at these rows. For Managers, `division_lookup`
     narrows everything to their own division."""
 
+    read_roles = STAFF_ROLES
     write_roles = ADMIN_ROLES
     division_lookup = None
     filter_backends = [DjangoFilterBackend, SearchFilter]
 
     def get_permissions(self):
-        roles = STAFF_ROLES if self.request.method in SAFE_METHODS else self.write_roles
+        roles = self.read_roles if self.request.method in SAFE_METHODS else self.write_roles
         return [role_required(*roles)()]
 
     def get_queryset(self):

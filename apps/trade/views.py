@@ -27,12 +27,20 @@ class OutletChannelViewSet(SetupViewSet):
 
 
 class OutletViewSet(SetupViewSet):
+    read_roles = (*STAFF_ROLES, Role.DISTRIBUTOR)
     queryset = Outlet.objects.select_related("channel", "territory", "distributor")
     serializer_class = OutletSerializer
     write_roles = STAFF_ROLES
     filterset_fields = ["status", "territory", "channel", "distributor", "is_active"]
     search_fields = ["name", "code", "phone", "owner_name"]
     division_lookup = "territory__division_id"
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        user = self.request.user
+        if getattr(user, "role", None) == Role.DISTRIBUTOR:
+            return queryset.filter(distributor_id=user.distributor_id)
+        return queryset
 
     def perform_create(self, serializer):
         user = self.request.user

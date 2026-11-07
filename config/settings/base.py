@@ -71,6 +71,7 @@ INSTALLED_APPS = [
     "catalog",
     "planning",
     "fieldwork",
+    "distribution",
 ]
 
 MIDDLEWARE = [
