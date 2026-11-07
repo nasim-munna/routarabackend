@@ -1,0 +1,18 @@
+[Unit]
+Description=Routara web panel
+After=network.target
+
+[Service]
+User=routara
+Group=routara
+WorkingDirectory=/opt/routara/web
+Environment=NODE_ENV=production
+Environment=PORT=3000
+Environment=HOSTNAME=127.0.0.1
+EnvironmentFile=/opt/routara/web/.env.production
+ExecStart=/usr/bin/npm run start
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

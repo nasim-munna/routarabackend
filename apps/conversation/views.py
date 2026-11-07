@@ -37,11 +37,18 @@ class ConversationDetailView(APIView):
 
 
 class ConversationMessageListView(generics.ListAPIView):
+    """`?latest=true` puts the newest first, so page 1 is the end of the chat."""
+
     serializer_class = MessageSerializer
 
     def get_queryset(self):
         conversation = services.get_conversation_detail(self.kwargs["conversation_id"], self.request.user)
-        return conversation.messages.order_by("created_at")
+        newest_first = self.request.query_params.get("latest") == "true"
+        return conversation.messages.order_by("-id" if newest_first else "id")
+
+    def post(self, request, conversation_id):
+        message = services.send_message(conversation_id, request.user, request.data.get("message"))
+        return success_response("Message sent.", MessageSerializer(message).data, status=201)
 
 
 class MarkConversationSeenView(APIView):

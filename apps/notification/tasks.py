@@ -1,6 +1,7 @@
 import logging
 
 from celery import shared_task
+from django.conf import settings
 from firebase_admin import messaging
 
 from .firebase import ensure_initialized
@@ -14,6 +15,9 @@ def send_push_notification(self, user_id, title, body, data=None):
     notification/services.py) so a retry never risks re-sending to
     recipients who already succeeded - the legacy code sent inline,
     synchronously, in a loop with no such isolation."""
+
+    if not settings.FIREBASE_CREDENTIALS_PATH:
+        return
 
     ensure_initialized()
 

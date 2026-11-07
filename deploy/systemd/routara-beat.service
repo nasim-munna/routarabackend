@@ -1,0 +1,15 @@
+[Unit]
+Description=Routara scheduler
+After=network.target postgresql.service redis-server.service
+
+[Service]
+User=routara
+Group=routara
+WorkingDirectory=/opt/routara/backend
+EnvironmentFile=/opt/routara/backend/.env
+ExecStart=/opt/routara/backend/.venv/bin/celery -A config beat --loglevel=info --scheduler django_celery_beat.schedulers:DatabaseScheduler
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

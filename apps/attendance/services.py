@@ -169,6 +169,7 @@ def get_user_monthly(user, year, month):
 WORKING = "WORKING"
 COMPLETED = "COMPLETED"
 ABSENT = "ABSENT"
+ON_LEAVE = "ON_LEAVE"
 
 
 def get_roster(viewer, for_date):
@@ -178,7 +179,14 @@ def get_roster(viewer, for_date):
 
     from users.selectors import visible_field_staff
 
+    from leave.models import Decision, LeaveRequest
+
     staff = list(visible_field_staff(viewer).order_by("first_name", "last_name", "id"))
+    on_leave = set(
+        LeaveRequest.objects.filter(
+            status=Decision.APPROVED, start_date__lte=for_date, end_date__gte=for_date
+        ).values_list("employee_id", flat=True)
+    )
 
     by_user = defaultdict(list)
     for record in Attendance.objects.filter(
@@ -190,7 +198,7 @@ def get_roster(viewer, for_date):
     for person in staff:
         blocks = build_blocks(by_user.get(person.id, []))
         if not blocks:
-            status = ABSENT
+            status = ON_LEAVE if person.id in on_leave else ABSENT
         elif blocks[-1]["check_out_time"] is None:
             status = WORKING
         else:

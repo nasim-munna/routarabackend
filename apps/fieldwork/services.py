@@ -412,3 +412,44 @@ def timeline(user, day):
         }
         for visit in visits
     ]
+
+
+def order_status_row(order):
+    delivery = getattr(order, "delivery", None)
+    if order.status == Order.Status.CANCELLED:
+        state = "CANCELLED"
+    elif delivery is None:
+        state = "WAITING"
+    else:
+        ordered = sum(line.quantity for line in order.lines.all())
+        sent = sum(line.quantity for line in delivery.lines.all())
+        state = "DELIVERED" if sent >= ordered else "PARTIAL"
+    return {
+        "id": order.id,
+        "date": order.date,
+        "outlet": order.outlet.name,
+        "total": str(order.total),
+        "delivery_status": state,
+        "delivered_total": str(delivery.total) if delivery else None,
+        "invoice": delivery.number if delivery else None,
+    }
+
+
+def territory_dues(user):
+    """What outlets in the rep's territory still owe, largest first."""
+
+    from distribution.models import Delivery, OutletPayment
+
+    billed = dict(
+        Delivery.objects.filter(outlet__territory_id=user.territory_id).order_by().values_list("outlet_id").annotate(value=Sum("total"))
+    )
+    paid = dict(
+        OutletPayment.objects.filter(outlet_id__in=billed).order_by().values_list("outlet_id").annotate(value=Sum("amount"))
+    )
+    names = dict(Outlet.objects.filter(pk__in=billed).values_list("id", "name"))
+    rows = [
+        {"outlet_id": outlet_id, "name": names[outlet_id], "due": value - paid.get(outlet_id, 0)}
+        for outlet_id, value in billed.items()
+    ]
+    rows = sorted((row for row in rows if row["due"] > 0), key=lambda row: -row["due"])
+    return [{**row, "due": str(row["due"].quantize(Decimal("0.01")))} for row in rows]

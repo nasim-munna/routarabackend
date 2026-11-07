@@ -2,7 +2,7 @@ from rest_framework import serializers
 
 from common.exceptions import ClientException
 
-from .models import Category, Product, ProductPrice
+from .models import Category, Offer, Product, ProductPrice
 
 
 class CategorySerializer(serializers.ModelSerializer):
@@ -29,4 +29,17 @@ class ProductPriceSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         if attrs["trade_price"] > attrs["mrp"]:
             raise ClientException("Trade price can't be higher than MRP.")
+        return attrs
+
+
+class OfferSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Offer
+        fields = ("id", "title", "details", "start_date", "end_date", "is_active")
+
+    def validate(self, attrs):
+        start = attrs.get("start_date", getattr(self.instance, "start_date", None))
+        end = attrs.get("end_date", getattr(self.instance, "end_date", None))
+        if start and end and end < start:
+            raise serializers.ValidationError("The end date can't be before the start date.")
         return attrs

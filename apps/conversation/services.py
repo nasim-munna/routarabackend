@@ -122,3 +122,18 @@ def mark_messages_seen(conversation_id, user):
         ignore_conflicts=True,
     )
     return conversation
+
+
+def send_message(conversation_id, user, text):
+    text = str(text or "").strip()
+    if not text:
+        raise ClientException("Write a message first.")
+
+    conversation = get_conversation_detail(conversation_id, user)
+    if not conversation.participants.filter(user=user).exists():
+        raise ClientException("You cannot post in this conversation.")
+
+    message = Message.objects.create(conversation=conversation, sender=user, message=text[:2000])
+    conversation.last_message = message
+    conversation.save(update_fields=["last_message", "updated_at"])
+    return message

@@ -72,6 +72,7 @@ INSTALLED_APPS = [
     "planning",
     "fieldwork",
     "distribution",
+    "expenses",
 ]
 
 MIDDLEWARE = [
@@ -292,7 +293,7 @@ VISIT_PHOTO_MAX_BYTES = int(env("VISIT_PHOTO_MAX_BYTES", 5 * 1024 * 1024))
 # positions are saved to history is an admin setting (fieldwork.FieldSettings).
 LIVE_LOCATION_TTL_SECONDS = int(env("LIVE_LOCATION_TTL_SECONDS", 900))
 
-FIREBASE_CREDENTIALS_PATH = env("FIREBASE_CREDENTIALS_PATH", str(BASE_DIR / "ezma_firebase_service_account.json"))
+FIREBASE_CREDENTIALS_PATH = env("FIREBASE_CREDENTIALS_PATH", "")
 
 # ── Celery ────────────────────────────────────────────────────────────────
 CELERY_BROKER_URL = f"{REDIS_URL}/1"

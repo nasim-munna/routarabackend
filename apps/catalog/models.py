@@ -31,6 +31,23 @@ class Product(TimeStampedModel):
         return f"{self.sku} {self.name}"
 
 
+class Offer(TimeStampedModel):
+    """A trade offer reps can see. It's information only: prices and discounts
+    on orders never change because of it."""
+
+    title = models.CharField(max_length=120)
+    details = models.CharField(max_length=500, blank=True)
+    start_date = models.DateField()
+    end_date = models.DateField()
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["-start_date", "-id"]
+
+    def __str__(self):
+        return self.title
+
+
 class ProductPrice(TimeStampedModel):
     """Prices are dated rather than overwritten, so an order placed in March
     can still be explained after the price changes in April."""

@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.conf import settings
 from django.shortcuts import get_object_or_404
 from django.utils.dateparse import parse_date
@@ -134,6 +136,25 @@ class VisitPhotoView(FieldView):
         visit.photo = photo
         visit.save(update_fields=["photo", "updated_at"])
         return success_response("Photo saved.")
+
+
+class MyOrdersView(FieldView):
+    """The rep's last 30 days of orders and how each one was delivered."""
+
+    def get(self, request):
+        since = business_date() - timedelta(days=30)
+        orders = (
+            Order.objects.filter(employee=request.user, date__gte=since)
+            .select_related("outlet", "delivery")
+            .prefetch_related("lines", "delivery__lines")
+            .order_by("-date", "-id")[:100]
+        )
+        return success_response(data=[services.order_status_row(order) for order in orders])
+
+
+class TerritoryDuesView(FieldView):
+    def get(self, request):
+        return success_response(data=services.territory_dues(request.user))
 
 
 class DayEndView(FieldView):

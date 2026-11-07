@@ -7,8 +7,8 @@ from common.exceptions import ClientException
 from common.roles import Role
 from common.viewsets import STAFF_ROLES, SetupViewSet
 
-from .models import Category, Product, ProductPrice
-from .serializers import CategorySerializer, ProductPriceSerializer, ProductSerializer
+from .models import Category, Offer, Product, ProductPrice
+from .serializers import CategorySerializer, OfferSerializer, ProductPriceSerializer, ProductSerializer
 
 
 def with_current_prices(queryset):
@@ -20,6 +20,21 @@ def with_current_prices(queryset):
         trade_price=Subquery(current.values("trade_price")[:1]),
         mrp=Subquery(current.values("mrp")[:1]),
     )
+
+
+class OfferViewSet(SetupViewSet):
+    read_roles = (*STAFF_ROLES, Role.EMPLOYEE)
+    queryset = Offer.objects.all()
+    serializer_class = OfferSerializer
+    filterset_fields = ["is_active"]
+    search_fields = ["title"]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.request.user.role == Role.EMPLOYEE:
+            today = business_date()
+            return queryset.filter(is_active=True, start_date__lte=today, end_date__gte=today)
+        return queryset
 
 
 class CategoryViewSet(SetupViewSet):
