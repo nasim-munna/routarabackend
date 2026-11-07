@@ -16,13 +16,16 @@ channels-redis>=4.2
 daphne>=4.1
 
 # Background jobs
-celery>=5.4
+# kombu 5.7 needs redis-py 6.1+, which the pin below rules out, and kombu 5.5
+# needs redis-py 5.2.1 or lower. Move these three together.
+celery>=5.5,<5.6
+kombu>=5.5,<5.6
 django-celery-beat>=2.7
 # Pinned below 6.x: channels-redis 4.3.0 was built/tested against older
 # redis-py releases, and redis-py 7.x/8.x changed timeout handling on
 # blocking commands (BRPOP/BLPOP) in a way that causes spurious
 # "Timeout reading from Redis" errors on Channels' long-lived listen loop.
-redis>=5.0,<6.0
+redis>=5.0,<=5.2.1
 
 # Geospatial (requires system GDAL/GEOS/PROJ libraries)
 # On Ubuntu: apt install binutils libproj-dev gdal-bin postgis

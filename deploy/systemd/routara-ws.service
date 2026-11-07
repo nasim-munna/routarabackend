@@ -5,9 +5,9 @@ After=network.target postgresql.service redis-server.service
 [Service]
 User=routara
 Group=routara
-WorkingDirectory=/opt/routara/backend
-EnvironmentFile=/opt/routara/backend/.env
-ExecStart=/opt/routara/backend/.venv/bin/daphne -b 127.0.0.1 -p 8001 config.asgi:application
+WorkingDirectory=/var/www/peopletrack/backend
+EnvironmentFile=/var/www/peopletrack/backend/.env
+ExecStart=/var/www/peopletrack/backend/.venv/bin/daphne -b 127.0.0.1 -p 8001 config.asgi:application
 Restart=always
 RestartSec=5
 

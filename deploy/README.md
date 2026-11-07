@@ -1,35 +1,24 @@
 # Deploying Routara
 
-The API runs at `api.<domain>` and the panel at `admin.<domain>`, on one Ubuntu
-22.04 or 24.04 server with at least 2 GB of RAM.
+Routara runs at `https://track.peoplehr.cloud`, from `/var/www/peopletrack`, on a
+server it shares with other sites. Change only what belongs to Routara:
 
-## First time
+| Routara's | Not Routara's, leave alone |
+|---|---|
+| `/var/www/peopletrack`, database and role `routara`, user `routara` | Everything else in `/var/www`, other databases, MySQL |
+| `routara-*` services, ports 3000, 8000 and 8001 | Other services, Docker, the `adms` supervisor job |
+| `/etc/nginx/sites-available/track.peoplehr.cloud` | The `stream` block in `nginx.conf`, Apache's sites |
 
-1. Point two DNS **A records** at the server: `api` and `admin`.
-2. Put the code on the server. `routarabackend` is private, so use a GitHub deploy key or token.
-
-   ```bash
-   sudo mkdir -p /opt/routara
-   sudo git clone <backend repo> /opt/routara/backend
-   sudo git clone <web panel repo> /opt/routara/web
-   ```
-
-3. Run setup. It installs everything, creates the database and secrets, and turns on HTTPS.
-
-   ```bash
-   sudo bash /opt/routara/backend/deploy/setup.sh example.com you@example.com
-   ```
-
-4. Create your first login, then open `https://admin.<domain>`.
-
-   ```bash
-   sudo -u routara /opt/routara/backend/.venv/bin/python /opt/routara/backend/manage.py createsuperuser
-   ```
+The panel is at `/`, the API at `/api/v1/`, and live tracking at `/ws/`.
 
 ## Updating
 
+Run these from a PC with both repositories, then run `update.sh` on the server.
+
 ```bash
-sudo bash /opt/routara/backend/deploy/update.sh
+git -C peopletracker archive main | ssh root@72.61.169.128 "tar -x -C /var/www/peopletrack/backend"
+git -C web-admin archive main | ssh root@72.61.169.128 "tar -x -C /var/www/peopletrack/web"
+ssh root@72.61.169.128 "bash /var/www/peopletrack/backend/deploy/update.sh"
 ```
 
 ## Checking on it
@@ -41,10 +30,8 @@ journalctl -u routara-worker -n 50
 
 ## Backups
 
-A copy of the database and photos is saved to `/var/backups/routara` at 03:30
-Dhaka time, for 14 days. It is on the same server, so copy it elsewhere too.
-
-To restore a database:
+The database and photos are saved to `/var/backups/routara` at 03:30 Dhaka time,
+for 14 days. That's the same server, so copy them elsewhere too.
 
 ```bash
 sudo -u postgres pg_restore --clean --if-exists -d routara /var/backups/routara/routara-YYYY-MM-DD.dump
@@ -54,4 +41,4 @@ sudo -u postgres pg_restore --clean --if-exists -d routara /var/backups/routara/
 
 Chat alerts need a Firebase service account file. Without one, messages still
 work and alerts are skipped. To turn them on, set `FIREBASE_CREDENTIALS_PATH` in
-`/opt/routara/backend/.env`.
+`/var/www/peopletrack/backend/.env`.
