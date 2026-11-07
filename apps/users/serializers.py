@@ -20,6 +20,7 @@ def _validate_password_window(password):
 class UserSerializer(serializers.ModelSerializer):
     division_name = serializers.CharField(source="division.name", read_only=True, default=None)
     district_name = serializers.CharField(source="district.name", read_only=True, default=None)
+    territory_name = serializers.CharField(source="territory.name", read_only=True, default=None)
     active = serializers.SerializerMethodField()
     last_active_at = serializers.SerializerMethodField()
 
@@ -28,6 +29,7 @@ class UserSerializer(serializers.ModelSerializer):
         fields = (
             "id", "first_name", "last_name", "email", "phone", "date_of_birth", "nid",
             "address_line", "division", "division_name", "district", "district_name",
+            "territory", "territory_name",
             "role", "is_account_completed", "active", "last_active_at",
             "created_at", "updated_at",
         )
@@ -135,7 +137,7 @@ class UpdatePersonalInfoSerializer(serializers.ModelSerializer):
         model = User
         fields = (
             "first_name", "last_name", "email", "phone", "date_of_birth",
-            "nid", "address_line", "division", "district",
+            "nid", "address_line", "division", "district", "territory",
         )
 
     def validate_email(self, value):

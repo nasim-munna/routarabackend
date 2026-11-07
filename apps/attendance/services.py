@@ -2,43 +2,42 @@ from collections import defaultdict
 from calendar import monthrange
 from datetime import date as date_cls
 
-from django.conf import settings
-from django.contrib.gis.geos import Point
-from django.contrib.gis.measure import D
 from django.utils import timezone
 
+from common.dates import business_date
 from common.exceptions import ClientException
-from company.models import District
+from common.geo import distance_m
+from common.roles import Role
 
 from .models import Attendance
 
 
-def is_within_geofence(user, lat, lng):
-    """PostGIS ST_DWithin (via the `dwithin` lookup) against the user's
-    assigned District center point - the district's field is a `geography`
-    point, so this is an accurate geodesic (meters) check, not a naive
-    flat-earth degree comparison."""
+def check_in_zone(user, lat, lng):
+    """Employees check in inside their territory's zone. A Manager with no
+    territory covers a whole division, so has no single zone to be in."""
 
-    if not user.district_id:
-        raise ClientException("No district assigned - cannot verify attendance location.")
+    if user.role == Role.MANAGER and not user.territory_id:
+        return
+    if not user.territory_id:
+        raise ClientException("You don't have a territory yet. Ask your admin to assign one.")
 
-    point = Point(lng, lat, srid=4326)
-    radius = settings.ATTENDANCE_GEOFENCE_RADIUS_M
+    territory = user.territory
+    if not territory.has_zone:
+        raise ClientException("Your zone isn't set up yet. Ask your admin to set it.")
 
-    return District.objects.filter(pk=user.district_id, location__dwithin=(point, D(m=radius))).exists()
+    distance = distance_m(lat, lng, territory.zone_latitude, territory.zone_longitude)
+    if distance > territory.zone_radius_m:
+        outside = round(distance - territory.zone_radius_m)
+        raise ClientException(f"You are {outside} m from your zone. Go inside {territory.name} to check in.")
 
 
 def record_attendance(user, attendance_type, lat, lng):
-    """Validates geofence + sane check-in/check-out ordering, then writes
-    the event. Unlike the legacy system (which never actually wired a real
-    check-in path - see rewrite-plan notes), this enforces you can't check
-    in twice in a row or check out without having checked in."""
+    """Check-in must be inside the zone. Check-out works anywhere, so nobody
+    is stuck checked in, and its location is still kept. You can't check in
+    twice in a row, or check out without having checked in."""
 
-    if not is_within_geofence(user, lat, lng):
-        raise ClientException(
-            f"You must be within {settings.ATTENDANCE_GEOFENCE_RADIUS_M}m of your assigned "
-            f"district to {attendance_type.replace('_', ' ').lower()}."
-        )
+    if attendance_type == Attendance.Type.CHECK_IN:
+        check_in_zone(user, lat, lng)
 
     last_record = Attendance.objects.filter(user=user).order_by("-timestamp").first()
 
@@ -50,7 +49,10 @@ def record_attendance(user, attendance_type, lat, lng):
             raise ClientException("You are not currently checked in.")
 
     now = timezone.now()
-    return Attendance.objects.create(user=user, date=now.date(), timestamp=now, type=attendance_type)
+    # A check-out belongs to the day of the check-in it closes, the same rule
+    # as auto_checkout_stale_users, so a shift past midnight stays one block.
+    date = last_record.date if attendance_type == Attendance.Type.CHECK_OUT else business_date(now)
+    return Attendance.objects.create(user=user, date=date, timestamp=now, type=attendance_type, latitude=lat, longitude=lng)
 
 
 def build_blocks(records):
@@ -162,3 +164,52 @@ def get_user_monthly(user, year, month):
             }
         )
     return result
+
+
+WORKING = "WORKING"
+COMPLETED = "COMPLETED"
+ABSENT = "ABSENT"
+
+
+def get_roster(viewer, for_date):
+    """One row per person `viewer` supervises, including those with no
+    attendance that day - get_daily_overview only knows about people who
+    checked in, so it can't show who is absent."""
+
+    from users.selectors import visible_field_staff
+
+    staff = list(visible_field_staff(viewer).order_by("first_name", "last_name", "id"))
+
+    by_user = defaultdict(list)
+    for record in Attendance.objects.filter(
+        date=for_date, user_id__in=[person.id for person in staff]
+    ).order_by("timestamp"):
+        by_user[record.user_id].append(record)
+
+    roster = []
+    for person in staff:
+        blocks = build_blocks(by_user.get(person.id, []))
+        if not blocks:
+            status = ABSENT
+        elif blocks[-1]["check_out_time"] is None:
+            status = WORKING
+        else:
+            status = COMPLETED
+
+        roster.append(
+            {
+                "user_id": person.id,
+                "user_name": person.get_full_name(),
+                "email": person.email,
+                "role": person.role,
+                "division_id": person.division_id,
+                "division_name": person.division.name if person.division else None,
+                "district_name": person.district.name if person.district else None,
+                "status": status,
+                "first_check_in": blocks[0]["check_in_time"] if blocks else None,
+                "last_check_out": blocks[-1]["check_out_time"] if blocks else None,
+                "total_hours": calculate_total_hours(blocks),
+                "sessions": len(blocks),
+            }
+        )
+    return roster

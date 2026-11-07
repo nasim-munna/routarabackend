@@ -7,6 +7,7 @@ import sys
 from datetime import timedelta
 from pathlib import Path
 
+from celery.schedules import crontab
 from dotenv import load_dotenv
 import os
 
@@ -65,6 +66,11 @@ INSTALLED_APPS = [
     "shifts",
     "holidays",
     "audit",
+    "territory",
+    "trade",
+    "catalog",
+    "planning",
+    "fieldwork",
 ]
 
 MIDDLEWARE = [
@@ -221,9 +227,16 @@ SPECTACULAR_SETTINGS = {
 # NOTE: the legacy Spring app only had a single long-lived access token with no
 # refresh/blacklist mechanism. We use standard rotating refresh tokens here -
 # a deliberate improvement, not a straight port (see recovered-source notes).
+#
+# The refresh window is deliberately long (a year by default). Because
+# ROTATE_REFRESH_TOKENS hands back a brand-new refresh token on every use,
+# anyone who opens the app at all keeps sliding the window forward, so in
+# practice they stay signed in indefinitely - the app only ever asks for a
+# password again after a full year of not being opened. Shortening this is
+# what made the app appear to sign people out on its own.
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(hours=int(env("JWT_ACCESS_VALIDITY_HOURS", 12))),
-    "REFRESH_TOKEN_LIFETIME": timedelta(days=int(env("JWT_REFRESH_VALIDITY_DAYS", 30))),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=int(env("JWT_REFRESH_VALIDITY_DAYS", 365))),
     "ROTATE_REFRESH_TOKENS": True,
     "BLACKLIST_AFTER_ROTATION": True,
     "UPDATE_LAST_LOGIN": True,
@@ -259,19 +272,24 @@ CACHES = {
 }
 
 # ── Domain-specific settings ──────────────────────────────────────────────
-# Geofence radius (meters) used by the attendance app's check-in/check-out
-# validation against the user's assigned District center point.
-ATTENDANCE_GEOFENCE_RADIUS_M = int(env("ATTENDANCE_GEOFENCE_RADIUS_M", 200))
-
 # How long (seconds) a presence heartbeat is considered "still active" -
 # mirrors the legacy PresenceService's 5-minute (300s) staleness window.
 PRESENCE_ACTIVE_WINDOW_SECONDS = int(env("PRESENCE_ACTIVE_WINDOW_SECONDS", 300))
 
-# How often (seconds) the location app flushes the live-location cache to
-# LocationSnapshot rows - mirrors the legacy 15-minute scheduled job.
-LOCATION_SNAPSHOT_FLUSH_INTERVAL_SECONDS = int(
-    env("LOCATION_SNAPSHOT_FLUSH_INTERVAL_SECONDS", 900)
-)
+# After the active window, how long someone still counts as IDLE before
+# they're reported OFFLINE.
+PRESENCE_IDLE_WINDOW_SECONDS = int(env("PRESENCE_IDLE_WINDOW_SECONDS", 3600))
+
+# Calendar days and working hours follow this zone (see common/dates.py).
+# Timestamps stay UTC: the Kotlin app reads them as UTC and ignores offsets,
+# so don't "fix" this by changing TIME_ZONE.
+BUSINESS_TIME_ZONE = env("BUSINESS_TIME_ZONE", "Asia/Dhaka")
+
+VISIT_PHOTO_MAX_BYTES = int(env("VISIT_PHOTO_MAX_BYTES", 5 * 1024 * 1024))
+
+# How long a position counts as live after the phone's last update. How often
+# positions are saved to history is an admin setting (fieldwork.FieldSettings).
+LIVE_LOCATION_TTL_SECONDS = int(env("LIVE_LOCATION_TTL_SECONDS", 900))
 
 FIREBASE_CREDENTIALS_PATH = env("FIREBASE_CREDENTIALS_PATH", str(BASE_DIR / "ezma_firebase_service_account.json"))
 
@@ -291,11 +309,19 @@ CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
 CELERY_BEAT_SCHEDULE = {
     "flush-location-snapshots": {
         "task": "location.tasks.flush_location_snapshots",
-        "schedule": LOCATION_SNAPSHOT_FLUSH_INTERVAL_SECONDS,
+        "schedule": 60,  # the task itself follows the admin's snapshot interval
     },
     "auto-checkout-stale-users": {
         "task": "attendance.tasks.auto_checkout_stale_users",
         "schedule": 60,
+    },
+    # Every rotated refresh token leaves a row behind in the blacklist
+    # tables, and with a year-long refresh window nothing expires them on
+    # its own - a nightly sweep keeps those two tables from growing without
+    # bound as users refresh a couple of times a day each.
+    "flush-expired-jwt-tokens": {
+        "task": "common.tasks.flush_expired_jwt_tokens",
+        "schedule": crontab(hour=3, minute=17),
     },
 }
 

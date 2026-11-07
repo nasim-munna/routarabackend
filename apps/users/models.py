@@ -30,6 +30,10 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedModel):
         "company.District", on_delete=models.PROTECT, null=True, blank=True, related_name="users"
     )
 
+    territory = models.ForeignKey(
+        "territory.Territory", on_delete=models.SET_NULL, null=True, blank=True, related_name="staff"
+    )
+
     role = models.CharField(max_length=20, choices=Role.choices, default=Role.EMPLOYEE)
 
     is_account_completed = models.BooleanField(default=False)

@@ -2,6 +2,7 @@ from django.shortcuts import get_object_or_404
 from django.utils.dateparse import parse_date
 from rest_framework.views import APIView
 
+from common.dates import business_date
 from common.exceptions import ClientException
 from common.permissions import authorize_can_view_user_data, role_required
 from common.response import success_response
@@ -95,3 +96,21 @@ class UserMonthlyAttendanceView(APIView):
 
         data = services.get_user_monthly(target_user, year, month)
         return success_response("User monthly attendance retrieved successfully.", data)
+
+
+class AttendanceRosterView(APIView):
+    """Everyone the caller supervises for one date, absentees included.
+    `date` defaults to today so a client needn't guess the server's date."""
+
+    permission_classes = [role_required(Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)]
+
+    def get(self, request):
+        date_str = request.query_params.get("date")
+        for_date = parse_date(date_str) if date_str else business_date()
+        if for_date is None:
+            raise ClientException("`date` must be in YYYY-MM-DD format.")
+
+        return success_response(
+            "Attendance roster retrieved successfully.",
+            {"date": for_date, "rows": services.get_roster(request.user, for_date)},
+        )

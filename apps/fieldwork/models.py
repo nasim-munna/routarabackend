@@ -1,0 +1,102 @@
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models
+
+from common.models import TimeStampedModel
+
+
+class FieldSettings(TimeStampedModel):
+    """The company's field rules, set by an admin. There is only ever one row."""
+
+    snapshot_minutes = models.PositiveIntegerField(default=15, validators=[MinValueValidator(1), MaxValueValidator(240)])
+    order_radius_m = models.PositiveIntegerField(default=100, validators=[MinValueValidator(20), MaxValueValidator(2000)])
+
+    @classmethod
+    def load(cls):
+        return cls.objects.get_or_create(pk=1)[0]
+
+
+class NonProductiveReason(TimeStampedModel):
+    """Why a visit ended without an order."""
+
+    name = models.CharField(max_length=120, unique=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class Visit(TimeStampedModel):
+    """One call on an outlet. `client_id` is made on the phone, so a retry
+    after a dropped connection can never record the same visit twice."""
+
+    class Outcome(models.TextChoices):
+        PRODUCTIVE = "PRODUCTIVE", "Productive"
+        NON_PRODUCTIVE = "NON_PRODUCTIVE", "Non-productive"
+
+    client_id = models.UUIDField(unique=True)
+    employee = models.ForeignKey("users.User", on_delete=models.PROTECT, related_name="visits")
+    outlet = models.ForeignKey("trade.Outlet", on_delete=models.PROTECT, related_name="visits")
+    beat = models.ForeignKey("planning.Beat", on_delete=models.SET_NULL, null=True, blank=True, related_name="visits")
+    date = models.DateField()
+    captured_at = models.DateTimeField()
+    latitude = models.FloatField(null=True, blank=True)
+    longitude = models.FloatField(null=True, blank=True)
+    distance_m = models.FloatField(null=True, blank=True)
+    within_range = models.BooleanField(null=True)
+    outcome = models.CharField(max_length=20, choices=Outcome.choices)
+    reason = models.ForeignKey(NonProductiveReason, on_delete=models.PROTECT, null=True, blank=True, related_name="visits")
+    note = models.CharField(max_length=300, blank=True)
+    photo = models.ImageField(upload_to="visits/%Y/%m/", null=True, blank=True)
+
+    class Meta:
+        ordering = ["-captured_at"]
+        indexes = [models.Index(fields=["employee", "date"]), models.Index(fields=["date"])]
+
+
+class Order(TimeStampedModel):
+    class Kind(models.TextChoices):
+        REGULAR = "REGULAR", "Regular"
+        READY_SALE = "READY_SALE", "Ready sale"
+
+    class Status(models.TextChoices):
+        SUBMITTED = "SUBMITTED", "Submitted"
+        CANCELLED = "CANCELLED", "Cancelled"
+
+    client_id = models.UUIDField(unique=True)
+    visit = models.ForeignKey(Visit, on_delete=models.SET_NULL, null=True, blank=True, related_name="orders")
+    employee = models.ForeignKey("users.User", on_delete=models.PROTECT, related_name="orders")
+    outlet = models.ForeignKey("trade.Outlet", on_delete=models.PROTECT, related_name="orders")
+    distributor = models.ForeignKey("trade.Distributor", on_delete=models.PROTECT, related_name="orders")
+    date = models.DateField()
+    captured_at = models.DateTimeField()
+    kind = models.CharField(max_length=20, choices=Kind.choices, default=Kind.REGULAR)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.SUBMITTED)
+    total = models.DecimalField(max_digits=14, decimal_places=2)
+    note = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["-captured_at"]
+        indexes = [models.Index(fields=["employee", "date"]), models.Index(fields=["date", "status"])]
+
+
+class OrderLine(models.Model):
+    """Prices are copied in, so later price changes never rewrite an order."""
+
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="lines")
+    product = models.ForeignKey("catalog.Product", on_delete=models.PROTECT, related_name="order_lines")
+    quantity = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+    trade_price = models.DecimalField(max_digits=12, decimal_places=2)
+    mrp = models.DecimalField(max_digits=12, decimal_places=2)
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+
+
+class DayEnd(TimeStampedModel):
+    employee = models.ForeignKey("users.User", on_delete=models.CASCADE, related_name="day_ends")
+    date = models.DateField()
+    closed_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["employee", "date"], name="unique_day_end")]

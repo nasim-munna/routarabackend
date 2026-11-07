@@ -20,9 +20,7 @@ class Division(models.Model):
 
 class District(models.Model):
     """Matches the legacy table_district reference data. `location` is the
-    PostGIS geography point derived from latitude/longitude - it's the
-    geofence center used by the attendance app's check-in/check-out
-    validation (ST_DWithin against ATTENDANCE_GEOFENCE_RADIUS_M)."""
+    PostGIS geography point derived from latitude/longitude."""
 
     division = models.ForeignKey(Division, on_delete=models.CASCADE, related_name="districts")
     name = models.CharField(max_length=255, null=True, blank=True)

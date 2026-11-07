@@ -12,6 +12,11 @@ urlpatterns = [
     path("api/v1/", include("attendance.urls")),
     path("api/v1/", include("conversation.urls")),
     path("api/v1/", include("reports.urls")),
+    path("api/v1/", include("territory.urls")),
+    path("api/v1/", include("trade.urls")),
+    path("api/v1/", include("catalog.urls")),
+    path("api/v1/", include("planning.urls")),
+    path("api/v1/", include("fieldwork.urls")),
 
     # API docs (replaces the old springdoc-openapi Swagger UI)
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),

@@ -4,7 +4,8 @@ from rest_framework import generics, permissions
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView
 
-from common.permissions import role_required
+from common.exceptions import ClientException
+from common.permissions import authorize_can_view_user_data, role_required
 from common.response import success_response
 from common.roles import Role
 
@@ -109,12 +110,29 @@ class OthersListView(generics.ListAPIView):
         else:
             queryset = base.none()
 
+        role = self.request.query_params.get("role")
+        if role:
+            queryset = queryset.filter(role=role)
+
+        division = self.request.query_params.get("division")
+        if division:
+            if not division.isdigit():
+                raise ClientException("`division` must be a division id.")
+            queryset = queryset.filter(division_id=division)
+
         search = self.request.query_params.get("search")
         if search:
             queryset = queryset.filter(
                 Q(first_name__icontains=search) | Q(last_name__icontains=search) | Q(email__icontains=search)
             )
-        return queryset
+        return queryset.select_related("division", "district", "territory")
+
+
+class PersonDetailView(APIView):
+    def get(self, request, user_id):
+        target_user = get_object_or_404(User, pk=user_id, is_deleted=False)
+        authorize_can_view_user_data(request.user, target_user, action="view profiles")
+        return success_response("User profile retrieved successfully", UserSerializer(target_user).data)
 
 
 class UpdatePersonalInfoView(generics.UpdateAPIView):

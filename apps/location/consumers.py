@@ -84,7 +84,7 @@ class TrackingConsumer(AsyncJsonWebsocketConsumer):
         await client.set(
             live_location_key(self.user_id),
             json.dumps(cache_payload),
-            ex=settings.LOCATION_SNAPSHOT_FLUSH_INTERVAL_SECONDS,
+            ex=settings.LIVE_LOCATION_TTL_SECONDS,
         )
         await client.sadd(LIVE_INDEX_KEY, self.user_id)
 

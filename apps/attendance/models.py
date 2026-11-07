@@ -14,6 +14,8 @@ class Attendance(models.Model):
     date = models.DateField()
     timestamp = models.DateTimeField()
     type = models.CharField(max_length=20, choices=Type.choices)
+    latitude = models.FloatField(null=True, blank=True)
+    longitude = models.FloatField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

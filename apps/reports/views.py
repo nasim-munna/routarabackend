@@ -1,5 +1,6 @@
 from rest_framework.views import APIView
 
+from common.permissions import role_required
 from common.response import success_response
 from common.roles import Role
 
@@ -23,3 +24,12 @@ class DashboardStatsView(APIView):
             data = services.get_employee_dashboard_stats(user)
 
         return success_response("Dashboard stats retrieved successfully.", data)
+
+
+class OpsOverviewView(APIView):
+    """Admin-panel dashboard, scoped to the people the caller supervises."""
+
+    permission_classes = [role_required(Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)]
+
+    def get(self, request):
+        return success_response("Overview retrieved successfully.", services.get_ops_overview(request.user))

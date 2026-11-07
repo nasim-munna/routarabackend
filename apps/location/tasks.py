@@ -1,28 +1,40 @@
 import json
 import logging
+import time
 
 from celery import shared_task
 from django.contrib.gis.geos import Point
+
+from fieldwork.models import FieldSettings
 
 from .models import LocationSnapshot
 from .redis_client import LIVE_INDEX_KEY, get_client, live_location_key
 
 logger = logging.getLogger(__name__)
 
+LAST_FLUSH_KEY = "location:last_flush"
+
+# The minute-by-minute check never lands exactly on time.
+BEAT_TOLERANCE_SECONDS = 5
+
 
 @shared_task(acks_late=True)
 def flush_location_snapshots():
-    """Runs every LOCATION_SNAPSHOT_FLUSH_INTERVAL_SECONDS (default 15 min,
-    see Celery beat schedule in settings). For every user with a live
-    location in Redis, persists one LocationSnapshot row - mirroring the
-    legacy syncLocationCache scheduled job's cadence and effect. Users
-    whose live-location key has already expired are dropped from the
-    index (self-cleaning, no separate staleness check needed since the
-    key's TTL already enforces the same 15-minute staleness window the
-    legacy in-memory cache used).
-    """
+    """Checks every minute, and saves one LocationSnapshot per live rep each
+    time the admin's chosen interval has passed. A phone that has gone quiet
+    for longer than the interval is skipped, so an old position is never saved
+    as a new point on the route. Users whose live key has expired are dropped
+    from the index."""
 
+    interval = FieldSettings.load().snapshot_minutes * 60
     client = get_client()
+    now = time.time()
+
+    last_flush = client.get(LAST_FLUSH_KEY)
+    if last_flush is not None and now - float(last_flush) < interval - BEAT_TOLERANCE_SECONDS:
+        return 0
+    client.set(LAST_FLUSH_KEY, now)
+
     user_ids = client.smembers(LIVE_INDEX_KEY)
 
     created = 0
@@ -36,6 +48,8 @@ def flush_location_snapshots():
 
         try:
             data = json.loads(raw)
+            if now - data["synced_at"] > interval:
+                continue
             LocationSnapshot.objects.create(
                 user_id=int(raw_user_id),
                 latitude=data["lat"],

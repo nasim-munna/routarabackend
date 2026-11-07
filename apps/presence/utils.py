@@ -48,3 +48,35 @@ def get_last_active_at(user_id):
 
 def clear_presence(user_id):
     cache.delete(_key(user_id))
+
+
+ONLINE = "ONLINE"
+IDLE = "IDLE"
+OFFLINE = "OFFLINE"
+
+
+def get_last_seen_map(user_ids):
+    """{user_id: unix timestamp} in one cache round trip, for list views.
+    Users with no recorded heartbeat are simply missing from the result."""
+
+    user_ids = list(user_ids)
+    found = cache.get_many([_key(user_id) for user_id in user_ids])
+    return {user_id: found[_key(user_id)] for user_id in user_ids if _key(user_id) in found}
+
+
+def presence_status(last_seen_ts, now=None):
+    """ONLINE within the active window, IDLE up to the idle window, else
+    OFFLINE (which includes never having sent a heartbeat)."""
+
+    if last_seen_ts is None:
+        return OFFLINE
+    age = (now if now is not None else time.time()) - last_seen_ts
+    if age <= settings.PRESENCE_ACTIVE_WINDOW_SECONDS:
+        return ONLINE
+    if age <= settings.PRESENCE_IDLE_WINDOW_SECONDS:
+        return IDLE
+    return OFFLINE
+
+
+def timestamp_to_datetime(ts):
+    return None if ts is None else datetime.fromtimestamp(ts, tz=timezone.utc)

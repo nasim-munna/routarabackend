@@ -1,14 +1,18 @@
 from django.shortcuts import get_object_or_404
 from django.utils.dateparse import parse_date
 from rest_framework import generics
+from rest_framework.views import APIView
 
+from common.dates import business_day_bounds
 from common.exceptions import ClientException
-from common.permissions import authorize_can_view_user_data
+from common.permissions import authorize_can_view_user_data, role_required
+from common.response import success_response
+from common.roles import Role
 from users.models import User
 
 from .models import LocationSnapshot
 from .serializers import LocationSnapshotSerializer
-from .services import get_daily_distance_km
+from .services import get_daily_distance_km, get_live_positions
 
 
 class LocationSnapshotListView(generics.ListAPIView):
@@ -32,7 +36,8 @@ class LocationSnapshotListView(generics.ListAPIView):
             date = parse_date(date_str)
             if date is None:
                 raise ClientException("`date` must be in YYYY-MM-DD format.")
-            queryset = queryset.filter(created_at__date=date)
+            start, end = business_day_bounds(date)
+            queryset = queryset.filter(created_at__gte=start, created_at__lt=end)
 
         return queryset.order_by("created_at")
 
@@ -46,3 +51,12 @@ class LocationSnapshotListView(generics.ListAPIView):
             )
 
         return response
+
+
+class LivePositionsView(APIView):
+    """Current position of everyone the caller supervises."""
+
+    permission_classes = [role_required(Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)]
+
+    def get(self, request):
+        return success_response("Live positions retrieved successfully.", get_live_positions(request.user))

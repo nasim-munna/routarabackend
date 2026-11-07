@@ -31,6 +31,9 @@ redis>=5.0,<6.0
 # Push notifications
 firebase-admin>=6.9
 
+# Visit photos (Django's ImageField)
+Pillow>=11.0
+
 # Ops
 gunicorn>=23.0
 python-dotenv>=1.0
@@ -40,3 +43,4 @@ whitenoise>=6.8
 pytest>=8.3
 pytest-django>=4.9
 factory-boy>=3.3
+fakeredis>=2.26
