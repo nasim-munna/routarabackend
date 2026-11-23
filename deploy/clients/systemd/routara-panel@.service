@@ -1,0 +1,17 @@
+[Unit]
+Description=Routara web panel for client %i
+After=network.target postgresql.service redis-server.service
+
+[Service]
+User=routara-%i
+Group=routara-%i
+WorkingDirectory=/var/www/routara-%i/web
+EnvironmentFile=/etc/routara/clients/%i.conf
+Environment=NODE_ENV=production
+EnvironmentFile=/var/www/routara-%i/web/.env.production
+ExecStart=/var/www/routara-%i/web/node_modules/.bin/next start -H 127.0.0.1 -p ${PANEL_PORT}
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

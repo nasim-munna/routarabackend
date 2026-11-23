@@ -1,0 +1,16 @@
+[Unit]
+Description=Routara background worker for client %i
+After=network.target postgresql.service redis-server.service
+
+[Service]
+User=routara-%i
+Group=routara-%i
+WorkingDirectory=/var/www/routara-%i/backend
+EnvironmentFile=/etc/routara/clients/%i.conf
+EnvironmentFile=/var/www/routara-%i/backend/.env
+ExecStart=/var/www/routara-%i/backend/.venv/bin/celery -A config worker --loglevel=info --concurrency=1 --hostname=worker@%i
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

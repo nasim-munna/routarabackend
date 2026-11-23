@@ -1,0 +1,16 @@
+[Unit]
+Description=Routara live tracking and chat (WebSocket) for client %i
+After=network.target postgresql.service redis-server.service
+
+[Service]
+User=routara-%i
+Group=routara-%i
+WorkingDirectory=/var/www/routara-%i/backend
+EnvironmentFile=/etc/routara/clients/%i.conf
+EnvironmentFile=/var/www/routara-%i/backend/.env
+ExecStart=/var/www/routara-%i/backend/.venv/bin/daphne -b 127.0.0.1 -p ${WS_PORT} config.asgi:application
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

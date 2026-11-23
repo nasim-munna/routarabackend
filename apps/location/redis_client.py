@@ -35,8 +35,8 @@ def get_async_client():
     return _async_client
 
 
-LIVE_INDEX_KEY = "location:live:index"
+LIVE_INDEX_KEY = f"{settings.REDIS_PREFIX}location:live:index"
 
 
 def live_location_key(user_id):
-    return f"location:live:{user_id}"
+    return f"{settings.REDIS_PREFIX}location:live:{user_id}"

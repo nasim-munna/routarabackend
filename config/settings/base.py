@@ -256,11 +256,16 @@ CORS_ALLOW_ALL_ORIGINS = env_bool("CORS_ALLOW_ALL_ORIGINS", True)
 # ── Channels / Redis ──────────────────────────────────────────────────────
 REDIS_URL = env("REDIS_URL", "redis://localhost:6379")
 
+# Several client copies can share one Redis. Each sets its own prefix, such as
+# "acme:", so their live positions, sockets and background jobs stay apart.
+REDIS_PREFIX = env("REDIS_PREFIX", "")
+
 CHANNEL_LAYERS = {
     "default": {
         "BACKEND": "channels_redis.core.RedisChannelLayer",
         "CONFIG": {
             "hosts": [f"{REDIS_URL}/0"],
+            "prefix": f"{REDIS_PREFIX}asgi",
         },
     },
 }
@@ -270,6 +275,7 @@ CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.redis.RedisCache",
         "LOCATION": f"{REDIS_URL}/3",
+        "KEY_PREFIX": REDIS_PREFIX,
     }
 }
 
@@ -304,6 +310,10 @@ CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
+if REDIS_PREFIX:
+    CELERY_BROKER_TRANSPORT_OPTIONS = {"global_keyprefix": REDIS_PREFIX}
+    CELERY_RESULT_BACKEND_TRANSPORT_OPTIONS = {"global_keyprefix": REDIS_PREFIX}
+    CELERY_TASK_DEFAULT_QUEUE = f"{REDIS_PREFIX}celery"
 
 # Static default schedule (still editable/overridable at runtime via
 # django-celery-beat's admin-backed PeriodicTask model, since

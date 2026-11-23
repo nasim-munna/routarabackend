@@ -3,6 +3,7 @@ import logging
 import time
 
 from celery import shared_task
+from django.conf import settings
 from django.contrib.gis.geos import Point
 
 from fieldwork.models import FieldSettings
@@ -12,7 +13,7 @@ from .redis_client import LIVE_INDEX_KEY, get_client, live_location_key
 
 logger = logging.getLogger(__name__)
 
-LAST_FLUSH_KEY = "location:last_flush"
+LAST_FLUSH_KEY = f"{settings.REDIS_PREFIX}location:last_flush"
 
 # The minute-by-minute check never lands exactly on time.
 BEAT_TOLERANCE_SECONDS = 5

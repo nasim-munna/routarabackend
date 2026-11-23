@@ -1,0 +1,16 @@
+[Unit]
+Description=Routara API (HTTP) for client %i
+After=network.target postgresql.service redis-server.service
+
+[Service]
+User=routara-%i
+Group=routara-%i
+WorkingDirectory=/var/www/routara-%i/backend
+EnvironmentFile=/etc/routara/clients/%i.conf
+EnvironmentFile=/var/www/routara-%i/backend/.env
+ExecStart=/var/www/routara-%i/backend/.venv/bin/gunicorn config.wsgi:application --bind 127.0.0.1:${API_PORT} --workers 2 --timeout 60
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

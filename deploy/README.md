@@ -11,6 +11,9 @@ server it shares with other sites. Change only what belongs to Routara:
 
 The panel is at `/`, the API at `/api/v1/`, and live tracking at `/ws/`.
 
+To give a paying client their own copy at their own address, see
+[clients/README.md](clients/README.md).
+
 ## Updating
 
 Run these from a PC with both repositories, then run `update.sh` on the server.
