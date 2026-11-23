@@ -29,6 +29,14 @@ class Company(TimeStampedModel):
     field_user_limit = models.PositiveIntegerField(
         null=True, blank=True, help_text="How many reps and managers the plan allows. Empty means no limit.",
     )
+    price_per_field_user = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True,
+        help_text="Taka per field user per month. Empty uses the plan's price.",
+    )
+    next_invoice_on = models.DateField(null=True, blank=True, help_text="When the next monthly invoice is issued.")
+    suspension_reason = models.CharField(
+        max_length=20, blank=True, help_text="UNPAID when paused for an overdue invoice, so paying reopens it.",
+    )
 
     class Meta:
         ordering = ["name"]
@@ -42,7 +50,7 @@ class Company(TimeStampedModel):
         from django.utils import timezone
 
         if self.status == self.Status.SUSPENDED:
-            return "SUSPENDED"
+            return "UNPAID" if self.suspension_reason == "UNPAID" else "SUSPENDED"
         if self.status == self.Status.TRIAL and self.trial_ends_at and self.trial_ends_at <= (now or timezone.now()):
             return "TRIAL_ENDED"
         return None
@@ -55,6 +63,16 @@ class Company(TimeStampedModel):
         return User.objects.filter(
             company=self, is_deleted=False, role__in=(Role.EMPLOYEE, Role.MANAGER)
         ).count()
+
+    def monthly_price(self):
+        """Taka per field user per month: the company's own price, or its plan's."""
+        from decimal import Decimal
+
+        from django.conf import settings
+
+        if self.price_per_field_user is not None:
+            return self.price_per_field_user
+        return Decimal(settings.PLAN_PRICES[self.plan])
 
     def trial_days_left(self, now=None):
         if self.status != self.Status.TRIAL or self.trial_ends_at is None:

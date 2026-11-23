@@ -6,6 +6,7 @@ from common.roles import Role
 PAUSED_MESSAGES = {
     "SUSPENDED": "Your company's Routara account is paused. Please contact Routara to turn it back on.",
     "TRIAL_ENDED": "Your free trial has ended. Contact Routara to choose a plan and keep going.",
+    "UNPAID": "Your Routara invoice is overdue. An admin can pay it from Billing to turn everything back on.",
 }
 
 

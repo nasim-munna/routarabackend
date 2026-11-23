@@ -74,6 +74,7 @@ INSTALLED_APPS = [
     "fieldwork",
     "distribution",
     "expenses",
+    "billing",
 ]
 
 MIDDLEWARE = [
@@ -325,6 +326,26 @@ EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
 EMAIL_TIMEOUT = 10
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "Routara <no-reply@localhost>")
 
+# Taka per field user per month, by plan. The owner console can set a
+# different price for any one company.
+PLAN_PRICES = {"STARTER": "450", "GROWTH": "400", "ENTERPRISE": "350"}
+# Days a company has to pay an invoice, and the days after the due date when
+# reminders go out. After the last reminder the company is paused.
+INVOICE_DUE_DAYS = 7
+INVOICE_REMINDER_DAYS = (1, 5, 10)
+
+# SSLCommerz (cards, bKash, Nagad, banks). Without a store id, companies pay
+# by bank or cash and the owner records it. SANDBOX=true uses the test site.
+SSLCOMMERZ_STORE_ID = env("SSLCOMMERZ_STORE_ID", "")
+SSLCOMMERZ_STORE_PASSWORD = env("SSLCOMMERZ_STORE_PASSWORD", "")
+SSLCOMMERZ_SANDBOX = env_bool("SSLCOMMERZ_SANDBOX", True)
+
+# Who invoices come from, printed at the top of each one.
+BILLING_SELLER = {
+    "name": env("BILLING_SELLER_NAME", "Routara"),
+    "details": env("BILLING_SELLER_DETAILS", ""),
+}
+
 # Where the web panel is, for links in emails.
 PANEL_URL = env("PANEL_URL", "http://localhost:3000")
 
@@ -361,6 +382,11 @@ CELERY_BEAT_SCHEDULE = {
     # tables, and with a year-long refresh window nothing expires them on
     # its own - a nightly sweep keeps those two tables from growing without
     # bound as users refresh a couple of times a day each.
+    # 03:00 UTC is 09:00 in Dhaka, so emails arrive in the working day.
+    "daily-billing": {
+        "task": "billing.tasks.daily_billing",
+        "schedule": crontab(hour=3, minute=0),
+    },
     "flush-expired-jwt-tokens": {
         "task": "common.tasks.flush_expired_jwt_tokens",
         "schedule": crontab(hour=3, minute=17),

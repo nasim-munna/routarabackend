@@ -3,6 +3,7 @@ controls to extend, activate, suspend or support it. Everything here reads
 across companies, and every change is written to OwnerAction."""
 
 from datetime import timedelta
+from decimal import Decimal
 
 from django.db.models import Max
 from django.shortcuts import get_object_or_404
@@ -58,7 +59,10 @@ def company_row(company):
         "status": company.status,
         "blocked_reason": company.blocked_reason(),
         "plan": company.plan,
+        "price_per_field_user": str(company.monthly_price()),
+        "own_price": company.price_per_field_user is not None,
         "field_user_limit": company.field_user_limit,
+        "next_invoice_on": company.next_invoice_on,
         "field_users": company.field_user_count(),
         "people": people.count(),
         "trial_ends_at": company.trial_ends_at,
@@ -81,6 +85,9 @@ class CompanyListView(OwnerView):
 class PlanSerializer(serializers.Serializer):
     plan = serializers.ChoiceField(choices=Company.Plan.choices, required=False)
     field_user_limit = serializers.IntegerField(min_value=1, allow_null=True, required=False)
+    price_per_field_user = serializers.DecimalField(
+        max_digits=10, decimal_places=2, min_value=Decimal("0"), allow_null=True, required=False
+    )
 
 
 class CompanyDetailView(OwnerView):
@@ -113,7 +120,7 @@ class CompanyDetailView(OwnerView):
             setattr(company, field, value)
         company.save(update_fields=[*changes, "updated_at"])
         limit = company.field_user_limit or "no limit"
-        self.record(company, "PLAN", f"{company.get_plan_display()}, {limit} field users")
+        self.record(company, "PLAN", f"{company.get_plan_display()}, {limit} field users, ৳{company.monthly_price()} each")
         return success_response("Plan updated", company_row(company))
 
 
@@ -135,13 +142,18 @@ class ExtendTrialView(OwnerView):
 
 
 class ActivateView(OwnerView):
-    """Marks the company as paying: no trial end, nothing blocked."""
+    """Marks the company as paying: no trial end, nothing blocked, and monthly
+    invoices from today (the first one straight away)."""
 
     def post(self, request, company_id):
+        from billing.services import start_billing
+
         company = self.company(company_id)
         company.status = Company.Status.ACTIVE
         company.trial_ends_at = None
-        company.save(update_fields=["status", "trial_ends_at", "updated_at"])
+        company.suspension_reason = ""
+        company.save(update_fields=["status", "trial_ends_at", "suspension_reason", "updated_at"])
+        start_billing(company)
         self.record(company, "ACTIVATED", str(request.data.get("note") or ""))
         return success_response("Company is active", company_row(company))
 
@@ -153,7 +165,8 @@ class SuspendView(OwnerView):
     def post(self, request, company_id):
         company = self.company(company_id)
         company.status = Company.Status.SUSPENDED
-        company.save(update_fields=["status", "updated_at"])
+        company.suspension_reason = ""
+        company.save(update_fields=["status", "suspension_reason", "updated_at"])
         self.record(company, "SUSPENDED", str(request.data.get("note") or ""))
         return success_response("Company suspended", company_row(company))
 
