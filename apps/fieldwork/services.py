@@ -14,6 +14,7 @@ from common.exceptions import ClientException
 from common.geo import distance_m
 from planning.models import Beat, ItineraryDay, MonthlyTarget
 from planning.services import parse_month
+from tenancy.services import next_number
 from trade.models import Distributor, Outlet, OutletChannel
 
 from .models import DayEnd, FieldSettings, NonProductiveReason, Order, OrderLine, Visit
@@ -226,7 +227,7 @@ def record_new_outlet(user, data):
         longitude=data.get("longitude"),
         created_by=user,
     )
-    outlet.code = f"OL{outlet.pk:06d}"
+    outlet.code = f"OL{next_number('OL'):06d}"
     outlet.save(update_fields=["code", "updated_at"])
     return outlet
 

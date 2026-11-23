@@ -10,6 +10,8 @@ STOMP's convertAndSendToUser. Message shape:
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 
+from tenancy.context import set_company
+
 
 class ChatConsumer(AsyncJsonWebsocketConsumer):
     async def connect(self):
@@ -18,13 +20,20 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
             await self.close(code=4401)
             return
 
+        if not user.company_id:
+            await self.close(code=4403)
+            return
+
+        # Every database call on this socket works for the user's company.
+        set_company(user.company_id)
         self.user_id = user.id
         self.user_group = f"user_{self.user_id}"
         await self.channel_layer.group_add(self.user_group, self.channel_name)
         await self.accept()
 
     async def disconnect(self, close_code):
-        await self.channel_layer.group_discard(self.user_group, self.channel_name)
+        if hasattr(self, "user_group"):
+            await self.channel_layer.group_discard(self.user_group, self.channel_name)
 
     async def receive_json(self, content, **kwargs):
         message_type = content.get("type")

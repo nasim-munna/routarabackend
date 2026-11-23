@@ -12,7 +12,7 @@ from company.models import Division
 from fieldwork.models import FieldSettings
 from location import redis_client
 from location.models import LocationSnapshot
-from location.tasks import LAST_FLUSH_KEY, flush_location_snapshots
+from location.tasks import flush_location_snapshots, last_flush_key
 from territory.models import Area, Region, Territory
 from users.models import User
 
@@ -137,23 +137,23 @@ def live_rep(monkeypatch):
 
 def test_snapshots_follow_the_chosen_interval(live_rep):
     fake, ping = live_rep
-    FieldSettings.objects.update_or_create(pk=1, defaults={"snapshot_minutes": 5})
+    FieldSettings.objects.update_or_create(defaults={"snapshot_minutes": 5})
     ping()
 
     assert flush_location_snapshots() == 1
     assert flush_location_snapshots() == 0  # too soon
 
-    fake.set(LAST_FLUSH_KEY, time.time() - 4 * 60)
+    fake.set(last_flush_key(FieldSettings.load().company_id), time.time() - 4 * 60)
     assert flush_location_snapshots() == 0
 
-    fake.set(LAST_FLUSH_KEY, time.time() - 5 * 60)
+    fake.set(last_flush_key(FieldSettings.load().company_id), time.time() - 5 * 60)
     assert flush_location_snapshots() == 1
     assert LocationSnapshot.objects.count() == 2
 
 
 def test_silent_phone_is_not_saved_as_a_fresh_point(live_rep):
     _, ping = live_rep
-    FieldSettings.objects.update_or_create(pk=1, defaults={"snapshot_minutes": 5})
+    FieldSettings.objects.update_or_create(defaults={"snapshot_minutes": 5})
     ping(age=6 * 60)
 
     assert flush_location_snapshots() == 0

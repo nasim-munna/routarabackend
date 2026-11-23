@@ -2,10 +2,11 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 from common.models import TimeStampedModel
+from tenancy.models import CompanyOwned
 
 
-class FieldSettings(TimeStampedModel):
-    """The company's field rules, set by an admin. There is only ever one row."""
+class FieldSettings(CompanyOwned, TimeStampedModel):
+    """A company's field rules, set by its admin. Each company has one row."""
 
     snapshot_minutes = models.PositiveIntegerField(default=15, validators=[MinValueValidator(1), MaxValueValidator(240)])
     order_radius_m = models.PositiveIntegerField(default=100, validators=[MinValueValidator(20), MaxValueValidator(2000)])
@@ -15,25 +16,34 @@ class FieldSettings(TimeStampedModel):
         help_text="Zero means reps can't give a discount.",
     )
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["company"], name="one_field_settings_per_company"),
+        ]
+
     @classmethod
     def load(cls):
-        return cls.objects.get_or_create(pk=1)[0]
+        """The current company's rules, made with the defaults the first time."""
+        return cls.objects.get_or_create()[0]
 
 
-class NonProductiveReason(TimeStampedModel):
+class NonProductiveReason(CompanyOwned, TimeStampedModel):
     """Why a visit ended without an order."""
 
-    name = models.CharField(max_length=120, unique=True)
+    name = models.CharField(max_length=120)
     is_active = models.BooleanField(default=True)
 
     class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["company", "name"], name="unique_nonproductivereason_name_per_company"),
+        ]
         ordering = ["name"]
 
     def __str__(self):
         return self.name
 
 
-class Visit(TimeStampedModel):
+class Visit(CompanyOwned, TimeStampedModel):
     """One call on an outlet. `client_id` is made on the phone, so a retry
     after a dropped connection can never record the same visit twice."""
 
@@ -61,7 +71,7 @@ class Visit(TimeStampedModel):
         indexes = [models.Index(fields=["employee", "date"]), models.Index(fields=["date"])]
 
 
-class Order(TimeStampedModel):
+class Order(CompanyOwned, TimeStampedModel):
     class Kind(models.TextChoices):
         REGULAR = "REGULAR", "Regular"
         READY_SALE = "READY_SALE", "Ready sale"
@@ -90,7 +100,7 @@ class Order(TimeStampedModel):
         indexes = [models.Index(fields=["employee", "date"]), models.Index(fields=["date", "status"])]
 
 
-class OrderLine(models.Model):
+class OrderLine(CompanyOwned):
     """Prices are copied in, so later price changes never rewrite an order."""
 
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="lines")
@@ -101,7 +111,7 @@ class OrderLine(models.Model):
     amount = models.DecimalField(max_digits=14, decimal_places=2)
 
 
-class DayEnd(TimeStampedModel):
+class DayEnd(CompanyOwned, TimeStampedModel):
     employee = models.ForeignKey("users.User", on_delete=models.CASCADE, related_name="day_ends")
     date = models.DateField()
     closed_at = models.DateTimeField()

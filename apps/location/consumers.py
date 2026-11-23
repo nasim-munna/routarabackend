@@ -15,6 +15,7 @@ from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from django.conf import settings
 
 from common.roles import Role
+from tenancy.context import set_company
 
 from .redis_client import LIVE_INDEX_KEY, get_async_client, live_location_key
 
@@ -26,11 +27,16 @@ from .redis_client import LIVE_INDEX_KEY, get_async_client, live_location_key
 # Admin/Super Admin/Manager viewers ever consume. Scoping group membership to
 # only those roles turns it into O(senders x actual-viewers) instead -
 # Employees now only ever SEND on this socket, never subscribe to broadcasts.
-TRACKING_ALL_GROUP = "tracking_all"
+#
+# Groups are per company, so a company's admins only ever hear their own reps.
 
 
-def _division_group(division_id):
-    return f"tracking_division_{division_id}"
+def _all_group(company_id):
+    return f"tracking_{company_id}_all"
+
+
+def _division_group(company_id, division_id):
+    return f"tracking_{company_id}_division_{division_id}"
 
 
 class TrackingConsumer(AsyncJsonWebsocketConsumer):
@@ -40,8 +46,14 @@ class TrackingConsumer(AsyncJsonWebsocketConsumer):
             await self.close(code=4401)
             return
 
+        if not user.company_id:
+            await self.close(code=4403)
+            return
+
         self.user = user
         self.user_id = user.id
+        self.company_id = user.company_id
+        set_company(self.company_id)
         await self._join_viewer_group()
         await self.accept()
 
@@ -53,16 +65,18 @@ class TrackingConsumer(AsyncJsonWebsocketConsumer):
 
     async def _join_viewer_group(self):
         if self.user.role in (Role.SUPER_ADMIN, Role.ADMIN):
-            await self.channel_layer.group_add(TRACKING_ALL_GROUP, self.channel_name)
+            await self.channel_layer.group_add(_all_group(self.company_id), self.channel_name)
         elif self.user.role == Role.MANAGER and self.user.division_id:
-            await self.channel_layer.group_add(_division_group(self.user.division_id), self.channel_name)
+            await self.channel_layer.group_add(_division_group(self.company_id, self.user.division_id), self.channel_name)
         # Employees join nothing - they only ever send updates on this socket.
 
     async def _leave_viewer_group(self):
+        if not hasattr(self, "user"):
+            return
         if self.user.role in (Role.SUPER_ADMIN, Role.ADMIN):
-            await self.channel_layer.group_discard(TRACKING_ALL_GROUP, self.channel_name)
+            await self.channel_layer.group_discard(_all_group(self.company_id), self.channel_name)
         elif self.user.role == Role.MANAGER and self.user.division_id:
-            await self.channel_layer.group_discard(_division_group(self.user.division_id), self.channel_name)
+            await self.channel_layer.group_discard(_division_group(self.company_id, self.user.division_id), self.channel_name)
 
     async def receive_json(self, content, **kwargs):
         message_type = content.get("type")
@@ -105,14 +119,11 @@ class TrackingConsumer(AsyncJsonWebsocketConsumer):
             "districtId": self.user.district_id,
             "syncTime": int(time.time() * 1000),
         }
+        event = {"type": "tracking.broadcast", "payload": broadcast_payload, "company_id": self.company_id}
 
-        await self.channel_layer.group_send(
-            TRACKING_ALL_GROUP, {"type": "tracking.broadcast", "payload": broadcast_payload}
-        )
+        await self.channel_layer.group_send(_all_group(self.company_id), event)
         if self.user.division_id:
-            await self.channel_layer.group_send(
-                _division_group(self.user.division_id), {"type": "tracking.broadcast", "payload": broadcast_payload}
-            )
+            await self.channel_layer.group_send(_division_group(self.company_id, self.user.division_id), event)
 
     async def _handle_heartbeat(self):
         from asgiref.sync import sync_to_async
@@ -129,7 +140,7 @@ class TrackingConsumer(AsyncJsonWebsocketConsumer):
         filtered correctly rather than relying solely on stale group
         membership until their next reconnect)."""
         payload = event["payload"]
-        if not self._can_view(payload):
+        if event.get("company_id") != self.company_id or not self._can_view(payload):
             return
         await self.send_json(payload)
 

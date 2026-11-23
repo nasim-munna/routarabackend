@@ -1,5 +1,6 @@
 """Shared base for the sales-setup resources."""
 
+from django.db import transaction
 from rest_framework import viewsets
 from rest_framework.filters import SearchFilter
 from rest_framework.permissions import SAFE_METHODS
@@ -36,6 +37,17 @@ class SetupViewSet(viewsets.ModelViewSet):
         if self.division_lookup and getattr(user, "role", None) == Role.MANAGER:
             return queryset.filter(**{self.division_lookup: user.division_id}).distinct()
         return queryset
+
+    # A name or code already used in the company fails in the database. Its
+    # own savepoint keeps the rest of the request's transaction usable, and
+    # common.exceptions turns the failure into a normal "already used" error.
+    def create(self, request, *args, **kwargs):
+        with transaction.atomic():
+            return super().create(request, *args, **kwargs)
+
+    def update(self, request, *args, **kwargs):
+        with transaction.atomic():
+            return super().update(request, *args, **kwargs)
 
     def perform_destroy(self, instance):
         instance.is_active = False

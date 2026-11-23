@@ -5,6 +5,8 @@ from django.db.models import Max
 from django.utils import timezone
 
 from presence.utils import get_last_active_at, is_user_active
+from tenancy.context import use_company
+from tenancy.models import Company
 
 from .models import Attendance
 
@@ -28,6 +30,16 @@ def auto_checkout_stale_users():
     no current location doesn't have.
     """
 
+    checked_out = 0
+    for company_id in list(Company.objects.values_list("id", flat=True)):
+        with use_company(company_id):
+            checked_out += _check_out_company()
+
+    logger.info("auto_checkout_stale_users: checked out %s stale user(s)", checked_out)
+    return checked_out
+
+
+def _check_out_company():
     latest_ids = (
         Attendance.objects.values("user_id")
         .annotate(latest_id=Max("id"))
@@ -52,6 +64,4 @@ def auto_checkout_stale_users():
             user=user, date=record.date, timestamp=checkout_time, type=Attendance.Type.CHECK_OUT
         )
         checked_out += 1
-
-    logger.info("auto_checkout_stale_users: checked out %s stale user(s)", checked_out)
     return checked_out

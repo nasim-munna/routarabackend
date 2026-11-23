@@ -3,10 +3,11 @@ from django.contrib.gis.geos import Point
 from django.db import models
 
 from common.models import TimeStampedModel
+from tenancy.models import CompanyOwned
 
 
-class Distributor(TimeStampedModel):
-    code = models.CharField(max_length=30, unique=True)
+class Distributor(CompanyOwned, TimeStampedModel):
+    code = models.CharField(max_length=30)
     name = models.CharField(max_length=200)
     owner_name = models.CharField(max_length=200, blank=True)
     phone = models.CharField(max_length=50, blank=True)
@@ -15,26 +16,32 @@ class Distributor(TimeStampedModel):
     is_active = models.BooleanField(default=True)
 
     class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["company", "code"], name="unique_distributor_code_per_company"),
+        ]
         ordering = ["name"]
 
     def __str__(self):
         return self.name
 
 
-class OutletChannel(TimeStampedModel):
+class OutletChannel(CompanyOwned, TimeStampedModel):
     """The kind of shop, such as grocery or pharmacy."""
 
-    name = models.CharField(max_length=120, unique=True)
+    name = models.CharField(max_length=120)
     is_active = models.BooleanField(default=True)
 
     class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["company", "name"], name="unique_outletchannel_name_per_company"),
+        ]
         ordering = ["name"]
 
     def __str__(self):
         return self.name
 
 
-class Outlet(TimeStampedModel):
+class Outlet(CompanyOwned, TimeStampedModel):
     """A shop. New ones pass two checks before they can be planned: a Manager
     verifies it's real, then an Admin approves it."""
 
@@ -45,7 +52,7 @@ class Outlet(TimeStampedModel):
         REJECTED = "REJECTED", "Rejected"
 
     client_id = models.UUIDField(unique=True, null=True, blank=True, help_text="Made on the phone for outlets tagged in the field.")
-    code = models.CharField(max_length=30, unique=True, blank=True, null=True)
+    code = models.CharField(max_length=30, blank=True, null=True)
     name = models.CharField(max_length=200)
     name_bn = models.CharField(max_length=200, blank=True)
     owner_name = models.CharField(max_length=200, blank=True)
@@ -66,6 +73,9 @@ class Outlet(TimeStampedModel):
     is_active = models.BooleanField(default=True)
 
     class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["company", "code"], name="unique_outlet_code_per_company"),
+        ]
         ordering = ["name"]
         indexes = [models.Index(fields=["territory", "status"])]
 

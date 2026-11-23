@@ -2,13 +2,17 @@ from django.core.validators import MinValueValidator
 from django.db import models
 
 from common.models import TimeStampedModel
+from tenancy.models import CompanyOwned
 
 
-class Category(TimeStampedModel):
-    name = models.CharField(max_length=120, unique=True)
+class Category(CompanyOwned, TimeStampedModel):
+    name = models.CharField(max_length=120)
     is_active = models.BooleanField(default=True)
 
     class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["company", "name"], name="unique_category_name_per_company"),
+        ]
         ordering = ["name"]
         verbose_name_plural = "categories"
 
@@ -16,8 +20,8 @@ class Category(TimeStampedModel):
         return self.name
 
 
-class Product(TimeStampedModel):
-    sku = models.CharField(max_length=40, unique=True)
+class Product(CompanyOwned, TimeStampedModel):
+    sku = models.CharField(max_length=40)
     name = models.CharField(max_length=200)
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="products")
     unit_name = models.CharField(max_length=30, default="pcs")
@@ -25,13 +29,16 @@ class Product(TimeStampedModel):
     is_active = models.BooleanField(default=True)
 
     class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["company", "sku"], name="unique_product_sku_per_company"),
+        ]
         ordering = ["name"]
 
     def __str__(self):
         return f"{self.sku} {self.name}"
 
 
-class Offer(TimeStampedModel):
+class Offer(CompanyOwned, TimeStampedModel):
     """A trade offer reps can see. It's information only: prices and discounts
     on orders never change because of it."""
 
@@ -48,7 +55,7 @@ class Offer(TimeStampedModel):
         return self.title
 
 
-class ProductPrice(TimeStampedModel):
+class ProductPrice(CompanyOwned, TimeStampedModel):
     """Prices are dated rather than overwritten, so an order placed in March
     can still be explained after the price changes in April."""
 

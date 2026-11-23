@@ -1,9 +1,10 @@
 from django.contrib.gis.db import models as gis_models
 from django.contrib.gis.geos import Point
 from django.db import models
+from tenancy.models import CompanyOwned
 
 
-class LocationSnapshot(models.Model):
+class LocationSnapshot(CompanyOwned):
     """Matches the legacy table_location_snapshot shape (plain lat/lng kept
     for compatibility/display), plus a PostGIS `location` point used for
     Phase 4's daily-distance-traveled calculation (ST_Length over an

@@ -1,5 +1,14 @@
+import re
+
+from django.db import IntegrityError
 from rest_framework.exceptions import APIException
+from rest_framework.response import Response
 from rest_framework.views import exception_handler
+
+# Names, codes and numbers are unique within each company. The database
+# enforces it (constraints named unique_<model>_<field>_per_company), and this
+# turns a clash into a normal "already used" error instead of a server error.
+_PER_COMPANY = re.compile(r'"unique_[a-z]+_([a-z_]+)_per_company"')
 
 
 class ClientException(APIException):
@@ -22,6 +31,14 @@ class AuthException(APIException):
 def custom_exception_handler(exc, context):
     """Wraps DRF's default handler so every error response uses the same
     {success, message, data} envelope as success_response()/error_response()."""
+
+    if isinstance(exc, IntegrityError):
+        clash = _PER_COMPANY.search(str(exc))
+        if clash is None:
+            return None
+        field = clash.group(1)
+        message = f"This {field.replace('_', ' ')} is already used."
+        return Response({"success": False, "message": message, "data": {field: [message]}}, status=400)
 
     response = exception_handler(exc, context)
 

@@ -1,6 +1,7 @@
 from django.db import models
 
 from common.models import TimeStampedModel
+from tenancy.models import CompanyOwned
 
 
 class Decision(models.TextChoices):
@@ -10,7 +11,7 @@ class Decision(models.TextChoices):
     CANCELLED = "CANCELLED", "Cancelled"
 
 
-class StaffRequest(TimeStampedModel):
+class StaffRequest(CompanyOwned, TimeStampedModel):
     """Something field staff ask for and a supervisor decides."""
 
     employee = models.ForeignKey("users.User", on_delete=models.PROTECT, related_name="%(class)ss")

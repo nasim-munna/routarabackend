@@ -165,7 +165,7 @@ def test_order_is_priced_by_the_server(world):
 
 
 def allow_discount(percent):
-    FieldSettings.objects.update_or_create(pk=1, defaults={"max_discount_percent": percent})
+    FieldSettings.objects.update_or_create(defaults={"max_discount_percent": percent})
 
 
 def test_discount_comes_off_the_whole_order(world):
@@ -239,7 +239,7 @@ def test_panel_shows_the_discount(world):
 
 
 def test_phone_gets_the_rules(world):
-    FieldSettings.objects.update_or_create(pk=1, defaults={"photo_required": True, "max_discount_percent": 12.5})
+    FieldSettings.objects.update_or_create(defaults={"photo_required": True, "max_discount_percent": 12.5})
 
     body = data(client_for(world.rep).get("/api/v1/field/bootstrap"))
 
@@ -313,10 +313,10 @@ def test_far_visit_is_refused_and_says_how_far(world):
 
 
 def test_admin_can_widen_the_distance(world):
-    FieldSettings.objects.update_or_create(pk=1, defaults={"order_radius_m": 20})
+    FieldSettings.objects.update_or_create(defaults={"order_radius_m": 20})
     assert sync(world.rep, visits=[world.visit()])["visits"][0]["ok"] is False
 
-    FieldSettings.objects.update_or_create(pk=1, defaults={"order_radius_m": 200})
+    FieldSettings.objects.update_or_create(defaults={"order_radius_m": 200})
     assert sync(world.rep, visits=[world.visit()])["visits"][0]["ok"] is True
     assert data(client_for(world.rep).get("/api/v1/field/bootstrap"))["visitRadiusM"] == 200
 

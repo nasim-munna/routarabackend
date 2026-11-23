@@ -1,7 +1,8 @@
 from django.db import models
+from tenancy.models import CompanyOwned
 
 
-class Attendance(models.Model):
+class Attendance(CompanyOwned):
     """Matches the legacy table_attendance shape: a flat, append-only
     CHECK_IN/CHECK_OUT event log reconstructed into in/out "blocks" at read
     time (see attendance/services.py) - not a row-per-day record."""

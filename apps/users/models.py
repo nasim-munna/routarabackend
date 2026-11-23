@@ -15,7 +15,12 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedModel):
     keeps both in sync so Django's own auth backends also reject deleted
     accounts, not just our custom permission checks)."""
 
+    # One email is one person across every company.
     email = models.EmailField(unique=True)
+    company = models.ForeignKey(
+        "tenancy.Company", on_delete=models.PROTECT, null=True, blank=True, related_name="users",
+        help_text="Empty only for the platform's own staff.",
+    )
     first_name = models.CharField(max_length=255, null=True, blank=True)
     last_name = models.CharField(max_length=255, null=True, blank=True)
     phone = models.CharField(max_length=50, null=True, blank=True)
@@ -62,6 +67,18 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedModel):
 
     def get_short_name(self):
         return self.first_name or self.email
+
+    def save(self, *args, **kwargs):
+        if self.company_id is None:
+            from tenancy.context import get_company_id
+            from tenancy.models import Company
+
+            company_id = get_company_id()
+            if company_id is None:
+                only = Company.only_one()
+                company_id = only.pk if only else None
+            self.company_id = company_id
+        super().save(*args, **kwargs)
 
     def soft_delete(self):
         self.is_deleted = True

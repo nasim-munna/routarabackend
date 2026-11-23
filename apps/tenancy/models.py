@@ -1,0 +1,147 @@
+from django.db import models
+from django.db.models import Q
+
+from common.models import TimeStampedModel
+
+from .context import CompanyScopeError, get_company_id, scope_disabled
+
+
+class Company(TimeStampedModel):
+    """A customer of Routara. Everything its people create belongs to it, and
+    nobody outside it can see that data."""
+
+    class Status(models.TextChoices):
+        TRIAL = "TRIAL", "Trial"
+        ACTIVE = "ACTIVE", "Active"
+        SUSPENDED = "SUSPENDED", "Suspended"
+
+    name = models.CharField(max_length=200)
+    slug = models.SlugField(max_length=60, unique=True)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name_plural = "companies"
+
+    def __str__(self):
+        return self.name
+
+    @classmethod
+    def only_one(cls):
+        """The company, on a server that has exactly one. Lets a single-company
+        install keep working when something is created outside a request,
+        such as `createsuperuser`."""
+        companies = list(cls.objects.all()[:2])
+        return companies[0] if len(companies) == 1 else None
+
+
+class CompanyQuerySet(models.QuerySet):
+    """Adds "this company only" just before the query runs, not when it is
+    built. Serializers and forms build querysets once, when the code loads,
+    before anyone has signed in; filtering at run time keeps those correct for
+    every request."""
+
+    # Strict querysets refuse to run with no company set. The user list isn't
+    # strict, because signing in has to find a user before any company is known.
+    strict = True
+
+    def _scope(self):
+        if scope_disabled():
+            return
+        company_id = get_company_id()
+        if company_id is None:
+            if self.strict:
+                raise CompanyScopeError(f"No company is set, so {self.model.__name__} records can't be used.")
+            return
+        self.query.add_q(Q(company_id=company_id))
+
+    def _fetch_all(self):
+        if self._result_cache is None and not getattr(self, "_company_scoped", False):
+            self._scope()
+            self._company_scoped = True
+        super()._fetch_all()
+
+    def _scoped_clone(self):
+        clone = self._chain()
+        clone._scope()
+        clone._company_scoped = True
+        return clone
+
+    def count(self):
+        if self._result_cache is not None:
+            return len(self._result_cache)
+        return super(CompanyQuerySet, self._scoped_clone()).count()
+
+    def exists(self):
+        if self._result_cache is not None:
+            return bool(self._result_cache)
+        return super(CompanyQuerySet, self._scoped_clone()).exists()
+
+    def aggregate(self, *args, **kwargs):
+        return super(CompanyQuerySet, self._scoped_clone()).aggregate(*args, **kwargs)
+
+    def update(self, **kwargs):
+        return super(CompanyQuerySet, self._scoped_clone()).update(**kwargs)
+
+    update.alters_data = True
+
+    def delete(self):
+        return super(CompanyQuerySet, self._scoped_clone()).delete()
+
+    delete.alters_data = True
+
+    def iterator(self, *args, **kwargs):
+        return super(CompanyQuerySet, self._scoped_clone()).iterator(*args, **kwargs)
+
+    def bulk_create(self, objs, *args, **kwargs):
+        objs = list(objs)
+        for obj in objs:
+            if hasattr(obj, "fill_company"):
+                obj.fill_company()
+        return super().bulk_create(objs, *args, **kwargs)
+
+    bulk_create.alters_data = True
+
+
+class CompanyManager(models.Manager.from_queryset(CompanyQuerySet)):
+    pass
+
+
+class CompanyOwned(models.Model):
+    """Base for every table that belongs to one company.
+
+    `objects` only ever sees the current company. `all_companies` sees every
+    company and is only for the platform owner's tools and maintenance."""
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="+", editable=False)
+
+    objects = CompanyManager()
+    all_companies = models.Manager()
+
+    class Meta:
+        abstract = True
+
+    def fill_company(self):
+        current = get_company_id()
+        if self.company_id is None:
+            if current is None:
+                raise CompanyScopeError(f"No company is set, so this {type(self).__name__} can't be saved.")
+            self.company_id = current
+        elif current is not None and self.company_id != current:
+            raise CompanyScopeError(f"This {type(self).__name__} belongs to another company.")
+
+    def save(self, *args, **kwargs):
+        self.fill_company()
+        super().save(*args, **kwargs)
+
+
+class Counter(models.Model):
+    """Running numbers per company, so each company's outlets, invoices and
+    deliveries start at 1."""
+
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="+")
+    name = models.CharField(max_length=20)
+    value = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["company", "name"], name="unique_counter_per_company")]

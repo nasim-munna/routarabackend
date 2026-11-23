@@ -1,7 +1,15 @@
 from django.contrib.auth.base_user import BaseUserManager
 
+from tenancy.models import CompanyQuerySet
 
-class UserManager(BaseUserManager):
+
+class UserQuerySet(CompanyQuerySet):
+    # Signing in looks a user up by email before any company is known, so
+    # with no company set this lists everyone instead of refusing.
+    strict = False
+
+
+class UserManager(BaseUserManager.from_queryset(UserQuerySet)):
     use_in_migrations = True
 
     def _create_user(self, email, password, **extra_fields):

@@ -5,6 +5,7 @@ from common.exceptions import ClientException
 from common.permissions import role_required
 from common.roles import Role
 from common.viewsets import ADMIN_ROLES, STAFF_ROLES, SetupViewSet
+from tenancy.services import next_number
 
 from .models import Distributor, Outlet, OutletChannel
 from .serializers import DistributorSerializer, OutletChannelSerializer, OutletSerializer
@@ -50,7 +51,7 @@ class OutletViewSet(SetupViewSet):
             status=Status.APPROVED if approved else Status.PENDING,
             approved_by=user if approved else None,
         )
-        outlet.code = f"OL{outlet.pk:06d}"
+        outlet.code = f"OL{next_number('OL'):06d}"
         outlet.save(update_fields=["code", "updated_at"])
 
     def _move(self, allowed_from, **changes):

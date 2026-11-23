@@ -1,7 +1,8 @@
 from django.db import models
+from tenancy.models import CompanyOwned
 
 
-class Conversation(models.Model):
+class Conversation(CompanyOwned):
     """1:1 only (matches legacy design - no group chat anywhere in the
     recovered source despite the model technically allowing more
     participants). `id` is a deterministic "min(user_id)-max(user_id)"
@@ -26,7 +27,7 @@ class Conversation(models.Model):
         return self.id
 
 
-class ConversationParticipant(models.Model):
+class ConversationParticipant(CompanyOwned):
     conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name="participants")
     user = models.ForeignKey("users.User", on_delete=models.CASCADE, related_name="conversation_memberships")
     role = models.CharField(max_length=20)  # role snapshotted at join time
@@ -41,7 +42,7 @@ class ConversationParticipant(models.Model):
         return f"{self.user_id} in {self.conversation_id}"
 
 
-class Message(models.Model):
+class Message(CompanyOwned):
     conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name="messages")
     sender = models.ForeignKey("users.User", on_delete=models.CASCADE, related_name="sent_messages")
     message = models.TextField(null=True, blank=True)
@@ -56,7 +57,7 @@ class Message(models.Model):
         return f"Message #{self.pk} in {self.conversation_id}"
 
 
-class MessageSeen(models.Model):
+class MessageSeen(CompanyOwned):
     message = models.ForeignKey(Message, on_delete=models.CASCADE, related_name="seen_entries")
     user = models.ForeignKey("users.User", on_delete=models.CASCADE, related_name="message_seen_entries")
     seen_at = models.DateTimeField(auto_now_add=True)

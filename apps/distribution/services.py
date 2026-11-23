@@ -11,6 +11,7 @@ from catalog.models import Product, ProductPrice
 from common.dates import business_date
 from common.exceptions import ClientException
 from fieldwork.models import Order
+from tenancy.services import next_number
 from trade.models import Distributor
 
 from .models import (
@@ -39,7 +40,7 @@ def _lock(distributor_id):
 
 
 def _number(record, prefix):
-    record.number = f"{prefix}{record.pk:06d}"
+    record.number = f"{prefix}{next_number(prefix):06d}"
     record.save(update_fields=["number", "updated_at"])
 
 

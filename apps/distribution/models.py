@@ -2,9 +2,10 @@ from django.core.validators import MinValueValidator
 from django.db import models
 
 from common.models import TimeStampedModel
+from tenancy.models import CompanyOwned
 
 
-class StockMovement(models.Model):
+class StockMovement(CompanyOwned):
     """The stock ledger. Rows are only ever added, so a distributor's stock is
     always the sum of its movements and every figure can be traced back."""
 
@@ -29,7 +30,7 @@ class StockMovement(models.Model):
         indexes = [models.Index(fields=["distributor", "product", "date"])]
 
 
-class Indent(TimeStampedModel):
+class Indent(CompanyOwned, TimeStampedModel):
     """A distributor's request for stock from the company."""
 
     class Status(models.TextChoices):
@@ -37,7 +38,7 @@ class Indent(TimeStampedModel):
         INVOICED = "INVOICED", "Invoiced"
         REJECTED = "REJECTED", "Rejected"
 
-    number = models.CharField(max_length=20, unique=True, null=True, blank=True)
+    number = models.CharField(max_length=20, null=True, blank=True)
     distributor = models.ForeignKey("trade.Distributor", on_delete=models.PROTECT, related_name="indents")
     date = models.DateField()
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.REQUESTED)
@@ -45,16 +46,19 @@ class Indent(TimeStampedModel):
     created_by = models.ForeignKey("users.User", on_delete=models.PROTECT, related_name="+")
 
     class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["company", "number"], name="unique_indent_number_per_company"),
+        ]
         ordering = ["-date", "-id"]
 
 
-class IndentLine(models.Model):
+class IndentLine(CompanyOwned):
     indent = models.ForeignKey(Indent, on_delete=models.CASCADE, related_name="lines")
     product = models.ForeignKey("catalog.Product", on_delete=models.PROTECT, related_name="+")
     quantity = models.PositiveIntegerField(validators=[MinValueValidator(1)])
 
 
-class PrimaryInvoice(TimeStampedModel):
+class PrimaryInvoice(CompanyOwned, TimeStampedModel):
     """Goods the company bills to a distributor. Stock only changes when the
     distributor confirms they arrived."""
 
@@ -62,7 +66,7 @@ class PrimaryInvoice(TimeStampedModel):
         ISSUED = "ISSUED", "Issued"
         RECEIVED = "RECEIVED", "Received"
 
-    number = models.CharField(max_length=20, unique=True, null=True, blank=True)
+    number = models.CharField(max_length=20, null=True, blank=True)
     indent = models.OneToOneField(Indent, on_delete=models.PROTECT, related_name="invoice")
     distributor = models.ForeignKey("trade.Distributor", on_delete=models.PROTECT, related_name="primary_invoices")
     date = models.DateField()
@@ -71,10 +75,13 @@ class PrimaryInvoice(TimeStampedModel):
     received_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["company", "number"], name="unique_primaryinvoice_number_per_company"),
+        ]
         ordering = ["-date", "-id"]
 
 
-class PrimaryInvoiceLine(models.Model):
+class PrimaryInvoiceLine(CompanyOwned):
     invoice = models.ForeignKey(PrimaryInvoice, on_delete=models.CASCADE, related_name="lines")
     product = models.ForeignKey("catalog.Product", on_delete=models.PROTECT, related_name="+")
     quantity = models.PositiveIntegerField()
@@ -82,7 +89,7 @@ class PrimaryInvoiceLine(models.Model):
     amount = models.DecimalField(max_digits=14, decimal_places=2)
 
 
-class Deposit(TimeStampedModel):
+class Deposit(CompanyOwned, TimeStampedModel):
     """Money a distributor pays the company. It only counts once confirmed."""
 
     class Status(models.TextChoices):
@@ -108,11 +115,11 @@ class Deposit(TimeStampedModel):
         ordering = ["-date", "-id"]
 
 
-class Delivery(TimeStampedModel):
+class Delivery(CompanyOwned, TimeStampedModel):
     """Goods handed to an outlet against one order. This is the sales invoice:
     it can be less than the order when stock runs short."""
 
-    number = models.CharField(max_length=20, unique=True, null=True, blank=True)
+    number = models.CharField(max_length=20, null=True, blank=True)
     order = models.OneToOneField("fieldwork.Order", on_delete=models.PROTECT, related_name="delivery")
     distributor = models.ForeignKey("trade.Distributor", on_delete=models.PROTECT, related_name="deliveries")
     outlet = models.ForeignKey("trade.Outlet", on_delete=models.PROTECT, related_name="deliveries")
@@ -123,11 +130,14 @@ class Delivery(TimeStampedModel):
     created_by = models.ForeignKey("users.User", on_delete=models.PROTECT, related_name="+")
 
     class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["company", "number"], name="unique_delivery_number_per_company"),
+        ]
         ordering = ["-date", "-id"]
         verbose_name_plural = "deliveries"
 
 
-class DeliveryLine(models.Model):
+class DeliveryLine(CompanyOwned):
     delivery = models.ForeignKey(Delivery, on_delete=models.CASCADE, related_name="lines")
     order_line = models.OneToOneField("fieldwork.OrderLine", on_delete=models.PROTECT, related_name="delivery_line")
     product = models.ForeignKey("catalog.Product", on_delete=models.PROTECT, related_name="+")
@@ -136,7 +146,7 @@ class DeliveryLine(models.Model):
     amount = models.DecimalField(max_digits=14, decimal_places=2)
 
 
-class OutletPayment(TimeStampedModel):
+class OutletPayment(CompanyOwned, TimeStampedModel):
     """Money an outlet pays its distributor, at delivery or later."""
 
     distributor = models.ForeignKey("trade.Distributor", on_delete=models.PROTECT, related_name="outlet_payments")
@@ -150,7 +160,7 @@ class OutletPayment(TimeStampedModel):
         ordering = ["-date", "-id"]
 
 
-class DamageClaim(TimeStampedModel):
+class DamageClaim(CompanyOwned, TimeStampedModel):
     """Damaged goods the company is asked to cover. Warehouse damage is stock
     the distributor holds, so approving it removes that stock. Trade damage
     came back from outlets and was never in stock."""
@@ -165,7 +175,7 @@ class DamageClaim(TimeStampedModel):
         APPROVED = "APPROVED", "Approved"
         REJECTED = "REJECTED", "Rejected"
 
-    number = models.CharField(max_length=20, unique=True, null=True, blank=True)
+    number = models.CharField(max_length=20, null=True, blank=True)
     distributor = models.ForeignKey("trade.Distributor", on_delete=models.PROTECT, related_name="damage_claims")
     outlet = models.ForeignKey("trade.Outlet", on_delete=models.PROTECT, null=True, blank=True, related_name="damage_claims")
     kind = models.CharField(max_length=20, choices=Kind.choices)
@@ -179,10 +189,13 @@ class DamageClaim(TimeStampedModel):
     approved_by = models.ForeignKey("users.User", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
 
     class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["company", "number"], name="unique_damageclaim_number_per_company"),
+        ]
         ordering = ["-date", "-id"]
 
 
-class DamageLine(models.Model):
+class DamageLine(CompanyOwned):
     claim = models.ForeignKey(DamageClaim, on_delete=models.CASCADE, related_name="lines")
     product = models.ForeignKey("catalog.Product", on_delete=models.PROTECT, related_name="+")
     quantity = models.PositiveIntegerField(validators=[MinValueValidator(1)])
