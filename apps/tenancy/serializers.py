@@ -1,0 +1,62 @@
+from django.conf import settings
+from django.contrib.auth.password_validation import validate_password
+from rest_framework import serializers
+
+from common.exceptions import ClientException
+
+from .models import Company
+
+
+class SignupSerializer(serializers.Serializer):
+    company_name = serializers.CharField(max_length=200)
+    first_name = serializers.CharField(max_length=255)
+    last_name = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    email = serializers.EmailField()
+    phone = serializers.CharField(max_length=50)
+    password = serializers.CharField(write_only=True)
+    confirm_password = serializers.CharField(write_only=True)
+
+    def validate(self, attrs):
+        from users.accounts import records_of
+        from users.models import User
+
+        attrs["company_name"] = attrs["company_name"].strip()
+        if not attrs["company_name"]:
+            raise ClientException("Enter your company's name.")
+        attrs["email"] = User.objects.normalize_email(attrs["email"])
+        if attrs["password"] != attrs.pop("confirm_password"):
+            raise ClientException("Password does not match.")
+
+        # Someone who already has a Routara login starts the new company with
+        # that same login, so they must prove it's theirs.
+        existing = records_of(attrs["email"])
+        if existing:
+            if not existing[0].check_password(attrs["password"]):
+                raise ClientException("This email already has a Routara login. Use that password to add a new company.")
+            attrs["password_hash"] = existing[0].password
+            attrs.pop("password")
+            return attrs
+
+        low, high = settings.PASSWORD_LENGTH_MINIMUM, settings.PASSWORD_LENGTH_MAXIMUM
+        if not low <= len(attrs["password"]) <= high:
+            raise ClientException(f"Password length must be {low} to {high} characters long.")
+        validate_password(attrs["password"])
+        return attrs
+
+
+class CompanySerializer(serializers.ModelSerializer):
+    trial_days_left = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Company
+        fields = ("id", "name", "phone", "status", "trial_ends_at", "trial_days_left")
+        read_only_fields = ("id", "status", "trial_ends_at", "trial_days_left")
+
+    def get_trial_days_left(self, obj):
+        return obj.trial_days_left()
+
+    def validate_name(self, value):
+        value = value.strip()
+        if not value:
+            raise ClientException("Enter your company's name.")
+        return value

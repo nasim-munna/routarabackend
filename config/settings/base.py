@@ -211,6 +211,9 @@ REST_FRAMEWORK = {
     "DEFAULT_FILTER_BACKENDS": ("django_filters.rest_framework.DjangoFilterBackend",),
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "EXCEPTION_HANDLER": "common.exceptions.custom_exception_handler",
+    # Behind the server's proxy every visitor shares one address, so these are
+    # overall limits; password emails are also limited per email address.
+    "DEFAULT_THROTTLE_RATES": {"signup": "60/hour", "password_email": "120/hour", "password_email_per_address": "5/hour"},
     # Wire format is camelCase (matches the existing/updated Kotlin app's
     # data classes) even though every serializer/service internally uses
     # Python's snake_case convention - these renderer/parser classes
@@ -307,6 +310,26 @@ VISIT_PHOTO_MAX_BYTES = int(env("VISIT_PHOTO_MAX_BYTES", 5 * 1024 * 1024))
 LIVE_LOCATION_TTL_SECONDS = int(env("LIVE_LOCATION_TTL_SECONDS", 900))
 
 FIREBASE_CREDENTIALS_PATH = env("FIREBASE_CREDENTIALS_PATH", "")
+
+# ── Email ─────────────────────────────────────────────────────────────────
+# Any SMTP service works (Brevo, Amazon SES, Gmail...). Without EMAIL_HOST,
+# emails are printed to the log instead of sent.
+EMAIL_HOST = env("EMAIL_HOST", "")
+EMAIL_BACKEND = (
+    "django.core.mail.backends.smtp.EmailBackend" if EMAIL_HOST else "django.core.mail.backends.console.EmailBackend"
+)
+EMAIL_PORT = int(env("EMAIL_PORT", 587))
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+EMAIL_TIMEOUT = 10
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "Routara <no-reply@localhost>")
+
+# Where the web panel is, for links in emails.
+PANEL_URL = env("PANEL_URL", "http://localhost:3000")
+
+# Links in password and invitation emails work for this long.
+PASSWORD_RESET_TIMEOUT = 60 * 60 * 24 * 3
 
 # ── Celery ────────────────────────────────────────────────────────────────
 CELERY_BROKER_URL = f"{REDIS_URL}/1"

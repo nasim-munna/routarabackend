@@ -2,6 +2,7 @@ from django.contrib.auth.models import update_last_login
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, permissions
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -12,7 +13,11 @@ from common.permissions import authorize_can_view_user_data, role_required
 from common.response import success_response
 from common.roles import Role
 
-from .accounts import companies_of, record_in, records_of, works_elsewhere
+from common.throttles import PerEmailThrottle
+from tenancy.models import Company
+
+from .accounts import companies_of, record_in, records_of, set_password_everywhere, works_elsewhere
+from .passwords import send_invitation, send_reset_link, user_from_link
 from .models import User
 from .permissions import validate_admin_can_edit_target
 from .serializers import (
@@ -26,8 +31,8 @@ from .serializers import (
 )
 
 
-def _signed_in(message, user, access, refresh):
-    """What signing in and switching company both answer with."""
+def signed_in(message, user, access, refresh, status=200):
+    """What signing in, signing up and switching company all answer with."""
     return success_response(
         message,
         {
@@ -38,6 +43,7 @@ def _signed_in(message, user, access, refresh):
             "company": {"id": user.company_id, "name": user.company.name if user.company_id else None},
             "companies": companies_of(user),
         },
+        status=status,
     )
 
 
@@ -49,7 +55,40 @@ class LoginView(TokenObtainPairView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        return _signed_in("Logged in successfully", serializer.user, data["access"], data["refresh"])
+        return signed_in("Logged in successfully", serializer.user, data["access"], data["refresh"])
+
+
+class ForgotPasswordView(APIView):
+    """Emails a reset link. Always answers the same, so it can't be used to
+    find out which emails have an account."""
+
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+    throttle_classes = [ScopedRateThrottle, PerEmailThrottle]
+    throttle_scope = "password_email"
+
+    def post(self, request):
+        email = str(request.data.get("email") or "").strip()
+        if email:
+            send_reset_link(User.objects.normalize_email(email))
+        return success_response("If that email has a Routara login, a link to reset the password is on its way.")
+
+
+class ResetPasswordView(APIView):
+    """Sets a new password from an emailed link, in every company the person
+    works for. The link stops working once used."""
+
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        user = user_from_link(str(request.data.get("uid") or ""), str(request.data.get("token") or ""))
+        if user is None:
+            raise ClientException("This link has expired or was already used. Ask for a new one.")
+        serializer = UpdatePasswordSerializer(data=request.data, context={"target_user": user})
+        serializer.is_valid(raise_exception=True)
+        set_password_everywhere(user, serializer.validated_data["password"])
+        return success_response("Your password is set. You can sign in now.")
 
 
 class CompaniesView(APIView):
@@ -84,7 +123,7 @@ class SwitchCompanyView(APIView):
 
         refresh = PeopleTrackerTokenObtainPairSerializer.get_token(target)
         update_last_login(None, target)
-        return _signed_in("Switched company", target, str(refresh.access_token), str(refresh))
+        return signed_in("Switched company", target, str(refresh.access_token), str(refresh))
 
 
 class _CreateUserByRoleView(generics.CreateAPIView):
@@ -98,8 +137,10 @@ class _CreateUserByRoleView(generics.CreateAPIView):
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data, context={"role": self.target_role})
         serializer.is_valid(raise_exception=True)
-        serializer.save()
-        if getattr(serializer, "joins_existing_login", False):
+        user = serializer.save()
+        joins = getattr(serializer, "joins_existing_login", False)
+        send_invitation(user, Company.objects.get(pk=user.company_id).name, joins)
+        if joins:
             return success_response(
                 f"{self.target_role.label} added. They already have a Routara login, so they sign in with their own "
                 "password and can switch to this company."

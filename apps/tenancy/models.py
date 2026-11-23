@@ -18,6 +18,8 @@ class Company(TimeStampedModel):
     name = models.CharField(max_length=200)
     slug = models.SlugField(max_length=60, unique=True)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
+    phone = models.CharField(max_length=50, blank=True)
+    trial_ends_at = models.DateTimeField(null=True, blank=True, help_text="Empty for companies that aren't on a trial.")
 
     class Meta:
         ordering = ["name"]
@@ -25,6 +27,14 @@ class Company(TimeStampedModel):
 
     def __str__(self):
         return self.name
+
+    def trial_days_left(self, now=None):
+        if self.status != self.Status.TRIAL or self.trial_ends_at is None:
+            return None
+        from django.utils import timezone
+
+        seconds = (self.trial_ends_at - (now or timezone.now())).total_seconds()
+        return max(0, -(-int(seconds) // 86400))
 
     @classmethod
     def only_one(cls):
