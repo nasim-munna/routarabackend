@@ -12,6 +12,24 @@ def _company_of(request):
     return user.company_id or NO_COMPANY
 
 
+class _Resolver:
+    """Finding the signed-in user can itself read the user table, which asks
+    for the company again. The inner question gets "not known yet"."""
+
+    def __init__(self, request):
+        self.request = request
+        self.busy = False
+
+    def __call__(self):
+        if self.busy:
+            return None
+        self.busy = True
+        try:
+            return _company_of(self.request)
+        finally:
+            self.busy = False
+
+
 class CompanyMiddleware:
     """Sets the company for each request from whoever is signed in.
 
@@ -29,7 +47,7 @@ class CompanyMiddleware:
         if request.path.startswith("/admin/"):
             with all_companies():
                 return self.get_response(request)
-        token = set_resolver(lambda: _company_of(request))
+        token = set_resolver(_Resolver(request))
         try:
             return self.get_response(request)
         finally:

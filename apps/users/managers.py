@@ -21,6 +21,14 @@ class UserManager(BaseUserManager.from_queryset(UserQuerySet)):
         user.save(using=self._db)
         return user
 
+    def get_by_natural_key(self, username):
+        # Several companies can share one email. Signing in goes through
+        # users.backends instead; this only answers "is the email taken here".
+        found = self.filter(**{self.model.USERNAME_FIELD: username}).order_by("id").first()
+        if found is None:
+            raise self.model.DoesNotExist
+        return found
+
     def create_user(self, email, password=None, **extra_fields):
         from common.roles import Role
 

@@ -142,6 +142,11 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 AUTH_USER_MODEL = "users.User"
 
+# Email alone isn't unique: one person can work for several companies.
+AUTHENTICATION_BACKENDS = ["users.backends.EmailBackend"]
+# Django warns that the email isn't unique; that backend is built for it.
+SILENCED_SYSTEM_CHECKS = ["auth.W004"]
+
 # The legacy Spring app hashed passwords with Spring Security's
 # BCryptPasswordEncoder - raw bcrypt, no SHA256 pre-hash. Django's default
 # hasher (PBKDF2, first in this list) is used for all NEW/changed

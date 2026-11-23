@@ -1,7 +1,10 @@
+from django.contrib.auth.models import update_last_login
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, permissions
 from rest_framework.views import APIView
+from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView
 
 from common.exceptions import ClientException
@@ -9,6 +12,7 @@ from common.permissions import authorize_can_view_user_data, role_required
 from common.response import success_response
 from common.roles import Role
 
+from .accounts import companies_of, record_in, records_of, works_elsewhere
 from .models import User
 from .permissions import validate_admin_can_edit_target
 from .serializers import (
@@ -22,6 +26,21 @@ from .serializers import (
 )
 
 
+def _signed_in(message, user, access, refresh):
+    """What signing in and switching company both answer with."""
+    return success_response(
+        message,
+        {
+            "access_token": access,
+            "refresh_token": refresh,
+            "is_account_completed": user.is_account_completed,
+            "role": user.role,
+            "company": {"id": user.company_id, "name": user.company.name if user.company_id else None},
+            "companies": companies_of(user),
+        },
+    )
+
+
 class LoginView(TokenObtainPairView):
     permission_classes = [permissions.AllowAny]
     serializer_class = PeopleTrackerTokenObtainPairSerializer
@@ -30,15 +49,42 @@ class LoginView(TokenObtainPairView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        return success_response(
-            "Logged in successfully",
-            {
-                "access_token": data["access"],
-                "refresh_token": data["refresh"],
-                "is_account_completed": data["is_account_completed"],
-                "role": data["role"],
-            },
-        )
+        return _signed_in("Logged in successfully", serializer.user, data["access"], data["refresh"])
+
+
+class CompaniesView(APIView):
+    """The companies the signed-in person works for, to switch between."""
+
+    def get(self, request):
+        return success_response("Companies retrieved successfully", companies_of(request.user))
+
+
+class SwitchCompanyView(APIView):
+    """New sign-in tokens for the same person in another of their companies.
+    The old refresh token is retired so the previous session can't linger."""
+
+    def post(self, request):
+        try:
+            company_id = int(request.data.get("company"))
+        except (TypeError, ValueError):
+            raise ClientException("Choose a company.")
+        target = record_in(request.user, company_id)
+        if target is None:
+            raise ClientException("You don't work for that company.")
+
+        old_refresh = request.data.get("refresh")
+        if old_refresh:
+            own_ids = {str(record.pk) for record in records_of(request.user.email)}
+            try:
+                old = RefreshToken(old_refresh)
+                if str(old.get("user_id")) in own_ids:
+                    old.blacklist()
+            except TokenError:
+                pass
+
+        refresh = PeopleTrackerTokenObtainPairSerializer.get_token(target)
+        update_last_login(None, target)
+        return _signed_in("Switched company", target, str(refresh.access_token), str(refresh))
 
 
 class _CreateUserByRoleView(generics.CreateAPIView):
@@ -53,6 +99,11 @@ class _CreateUserByRoleView(generics.CreateAPIView):
         serializer = self.get_serializer(data=request.data, context={"role": self.target_role})
         serializer.is_valid(raise_exception=True)
         serializer.save()
+        if getattr(serializer, "joins_existing_login", False):
+            return success_response(
+                f"{self.target_role.label} added. They already have a Routara login, so they sign in with their own "
+                "password and can switch to this company."
+            )
         return success_response(f"{self.target_role.label} account created successfully")
 
 
@@ -160,6 +211,8 @@ class UpdatePasswordView(APIView):
     def post(self, request, user_id):
         target_user = get_object_or_404(User, pk=user_id, is_deleted=False)
         validate_admin_can_edit_target(request.user, target_user)
+        if target_user.pk != request.user.pk and works_elsewhere(target_user):
+            raise ClientException("This person also works for another company, so only they can change their password.")
         serializer = UpdatePasswordSerializer(data=request.data, context={"target_user": target_user})
         serializer.is_valid(raise_exception=True)
         serializer.save()

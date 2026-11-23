@@ -8,6 +8,8 @@ urlpatterns = [
     path("auth/login", views.LoginView.as_view(), name="login"),
     path("auth/token/refresh", TokenRefreshView.as_view(), name="token-refresh"),
     path("auth/logout", TokenBlacklistView.as_view(), name="logout"),
+    path("auth/companies", views.CompaniesView.as_view(), name="companies"),
+    path("auth/switch", views.SwitchCompanyView.as_view(), name="switch-company"),
 
     # User management
     path("user/create/admin", views.CreateAdminView.as_view(), name="create-admin"),

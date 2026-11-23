@@ -15,8 +15,10 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedModel):
     keeps both in sync so Django's own auth backends also reject deleted
     accounts, not just our custom permission checks)."""
 
-    # One email is one person across every company.
-    email = models.EmailField(unique=True)
+    # A person has one email and password for every company they work for,
+    # and one of these records in each of those companies, holding their role
+    # and place there. See users/accounts.py.
+    email = models.EmailField(db_index=True)
     company = models.ForeignKey(
         "tenancy.Company", on_delete=models.PROTECT, null=True, blank=True, related_name="users",
         help_text="Empty only for the platform's own staff.",
@@ -58,6 +60,7 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedModel):
 
     class Meta:
         ordering = ["-created_at"]
+        constraints = [models.UniqueConstraint(fields=["company", "email"], name="unique_user_email_per_company")]
 
     def __str__(self):
         return f"{self.get_full_name()} <{self.email}>"

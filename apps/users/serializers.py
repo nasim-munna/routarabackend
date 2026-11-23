@@ -6,6 +6,7 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from common.exceptions import AuthException, ClientException
 from company.models import District, Division
 
+from .accounts import MULTI_COMPANY_ROLES, records_of, set_password_everywhere, works_elsewhere
 from .models import User
 
 
@@ -58,6 +59,7 @@ class PeopleTrackerTokenObtainPairSerializer(TokenObtainPairSerializer):
         token = super().get_token(user)
         token["role"] = user.role
         token["division_id"] = user.division_id
+        token["company_id"] = user.company_id
         return token
 
     def validate(self, attrs):
@@ -82,17 +84,41 @@ class CreateUserSerializer(serializers.ModelSerializer):
         model = User
         fields = ("id", "first_name", "last_name", "email", "password", "confirm_password")
 
+    def validate_email(self, value):
+        value = User.objects.normalize_email(value)
+        if User.objects.filter(email=value).exists():
+            raise ClientException("Email address belongs to another user.")
+        return value
+
     def validate(self, attrs):
         if attrs["password"] != attrs.pop("confirm_password"):
             raise ClientException("Password does not match.")
         _validate_password_window(attrs["password"])
         validate_password(attrs["password"])
+
+        # Someone who already works for another company keeps their own
+        # password. Only admins and managers can be in several companies.
+        elsewhere = records_of(attrs["email"])
+        if elsewhere:
+            role = self.context["role"]
+            if role not in MULTI_COMPANY_ROLES or any(record.role not in MULTI_COMPANY_ROLES for record in elsewhere):
+                raise ClientException(
+                    "This email is already used in another company. Only admins and managers can work for more than one company."
+                )
+            self.joins_existing_login = True
+            attrs["password"] = None
+            attrs["_password_hash"] = elsewhere[0].password
         return attrs
 
     def create(self, validated_data):
         role = self.context["role"]
         password = validated_data.pop("password")
-        return User.objects.create_user(role=role, password=password, **validated_data)
+        password_hash = validated_data.pop("_password_hash", None)
+        user = User.objects.create_user(role=role, password=password, **validated_data)
+        if password_hash:
+            user.password = password_hash
+            user.save(update_fields=["password", "updated_at"])
+        return user
 
 
 class CreateOperatorSerializer(CreateUserSerializer):
@@ -139,9 +165,9 @@ class CompleteAccountSerializer(serializers.Serializer):
         user.address_line = data.get("address_line", "")
         user.division = data["division"]
         user.district = data["district"]
-        user.set_password(data["password"])
         user.is_account_completed = True
         user.save()
+        set_password_everywhere(user, data["password"])
         return user
 
 
@@ -154,8 +180,13 @@ class UpdatePersonalInfoSerializer(serializers.ModelSerializer):
         )
 
     def validate_email(self, value):
-        if User.objects.exclude(pk=self.instance.pk).filter(email=value).exists():
+        value = User.objects.normalize_email(value)
+        if value == self.instance.email:
+            return value
+        if User.objects.exclude(pk=self.instance.pk).filter(email=value).exists() or records_of(value):
             raise ClientException("Email address belongs to another user.")
+        if works_elsewhere(self.instance):
+            raise ClientException("This person also works for another company, so only they can change their email.")
         return value
 
     def validate_phone(self, value):
@@ -182,6 +213,5 @@ class UpdatePasswordSerializer(serializers.Serializer):
 
     def save(self, **kwargs):
         user = self.context["target_user"]
-        user.set_password(self.validated_data["password"])
-        user.save(update_fields=["password", "updated_at"])
+        set_password_everywhere(user, self.validated_data["password"])
         return user
