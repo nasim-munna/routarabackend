@@ -10,6 +10,7 @@ STOMP's convertAndSendToUser. Message shape:
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 
+from common.authentication import paused_message
 from tenancy.context import set_company
 
 
@@ -20,7 +21,7 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
             await self.close(code=4401)
             return
 
-        if not user.company_id:
+        if not user.company_id or paused_message(user):
             await self.close(code=4403)
             return
 

@@ -72,7 +72,8 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedModel):
         return self.first_name or self.email
 
     def save(self, *args, **kwargs):
-        if self.company_id is None:
+        # Platform owners run Routara itself and never belong to a company.
+        if self.company_id is None and self.role != Role.PLATFORM_OWNER:
             from tenancy.context import get_company_id
             from tenancy.models import Company
 

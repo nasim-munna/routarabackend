@@ -15,6 +15,7 @@ from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from django.conf import settings
 
 from common.roles import Role
+from common.authentication import paused_message
 from tenancy.context import set_company
 
 from .redis_client import LIVE_INDEX_KEY, get_async_client, live_location_key
@@ -46,7 +47,7 @@ class TrackingConsumer(AsyncJsonWebsocketConsumer):
             await self.close(code=4401)
             return
 
-        if not user.company_id:
+        if not user.company_id or paused_message(user):
             await self.close(code=4403)
             return
 

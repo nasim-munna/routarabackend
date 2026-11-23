@@ -15,11 +15,20 @@ class Company(TimeStampedModel):
         ACTIVE = "ACTIVE", "Active"
         SUSPENDED = "SUSPENDED", "Suspended"
 
+    class Plan(models.TextChoices):
+        STARTER = "STARTER", "Starter"
+        GROWTH = "GROWTH", "Growth"
+        ENTERPRISE = "ENTERPRISE", "Enterprise"
+
     name = models.CharField(max_length=200)
     slug = models.SlugField(max_length=60, unique=True)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
     phone = models.CharField(max_length=50, blank=True)
     trial_ends_at = models.DateTimeField(null=True, blank=True, help_text="Empty for companies that aren't on a trial.")
+    plan = models.CharField(max_length=20, choices=Plan.choices, default=Plan.STARTER)
+    field_user_limit = models.PositiveIntegerField(
+        null=True, blank=True, help_text="How many reps and managers the plan allows. Empty means no limit.",
+    )
 
     class Meta:
         ordering = ["name"]
@@ -27,6 +36,25 @@ class Company(TimeStampedModel):
 
     def __str__(self):
         return self.name
+
+    def blocked_reason(self, now=None):
+        """Why the company's people can't use Routara right now, or None."""
+        from django.utils import timezone
+
+        if self.status == self.Status.SUSPENDED:
+            return "SUSPENDED"
+        if self.status == self.Status.TRIAL and self.trial_ends_at and self.trial_ends_at <= (now or timezone.now()):
+            return "TRIAL_ENDED"
+        return None
+
+    def field_user_count(self):
+        """Reps and managers: the people who use the mobile app."""
+        from common.roles import Role
+        from users.models import User
+
+        return User.objects.filter(
+            company=self, is_deleted=False, role__in=(Role.EMPLOYEE, Role.MANAGER)
+        ).count()
 
     def trial_days_left(self, now=None):
         if self.status != self.Status.TRIAL or self.trial_ends_at is None:
@@ -155,3 +183,16 @@ class Counter(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["company", "name"], name="unique_counter_per_company")]
+
+
+class OwnerAction(models.Model):
+    """What the platform owner did to a company, for the record."""
+
+    owner = models.ForeignKey("users.User", on_delete=models.PROTECT, related_name="+")
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="owner_actions")
+    action = models.CharField(max_length=40)
+    detail = models.CharField(max_length=300, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]

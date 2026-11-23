@@ -37,6 +37,8 @@ class SignupView(APIView):
 class CompanyView(APIView):
     """The signed-in person's company: everyone can read it, admins can rename it."""
 
+    allowed_when_paused = True
+
     def get_permissions(self):
         if self.request.method == "GET":
             return [permissions.IsAuthenticated()]

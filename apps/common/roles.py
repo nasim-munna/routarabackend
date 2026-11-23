@@ -14,6 +14,9 @@ class Role(models.TextChoices):
     MANAGER = "MANAGER", "Manager"
     EMPLOYEE = "EMPLOYEE", "Employee"
     DISTRIBUTOR = "DISTRIBUTOR", "Distributor Operator"
+    # Runs Routara itself and belongs to no company. Every company endpoint
+    # names the roles it allows, so this role is turned away from all of them.
+    PLATFORM_OWNER = "PLATFORM_OWNER", "Platform owner"
 
 
 # Roles other than SUPER_ADMIN/ADMIN that are considered "company-wide staff"

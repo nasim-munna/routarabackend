@@ -46,14 +46,21 @@ class SignupSerializer(serializers.Serializer):
 
 class CompanySerializer(serializers.ModelSerializer):
     trial_days_left = serializers.SerializerMethodField()
+    paused_message = serializers.SerializerMethodField()
 
     class Meta:
         model = Company
-        fields = ("id", "name", "phone", "status", "trial_ends_at", "trial_days_left")
-        read_only_fields = ("id", "status", "trial_ends_at", "trial_days_left")
+        fields = ("id", "name", "phone", "status", "plan", "trial_ends_at", "trial_days_left", "paused_message")
+        read_only_fields = ("id", "status", "plan", "trial_ends_at", "trial_days_left", "paused_message")
 
     def get_trial_days_left(self, obj):
         return obj.trial_days_left()
+
+    def get_paused_message(self, obj):
+        from common.authentication import PAUSED_MESSAGES
+
+        reason = obj.blocked_reason()
+        return PAUSED_MESSAGES.get(reason) if reason else None
 
     def validate_name(self, value):
         value = value.strip()

@@ -4,6 +4,7 @@ from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 from common.exceptions import AuthException, ClientException
+from common.roles import Role
 from company.models import District, Division
 
 from .accounts import MULTI_COMPANY_ROLES, records_of, set_password_everywhere, works_elsewhere
@@ -71,6 +72,22 @@ class PeopleTrackerTokenObtainPairSerializer(TokenObtainPairSerializer):
         return data
 
 
+def _check_field_user_limit(role):
+    """Reps and managers use the mobile app, and each plan allows so many."""
+    from tenancy.context import require_company_id
+    from tenancy.models import Company
+
+    if role not in (Role.EMPLOYEE, Role.MANAGER):
+        return
+    company = Company.objects.get(pk=require_company_id())
+    limit = company.field_user_limit
+    if limit is not None and company.field_user_count() >= limit:
+        raise ClientException(
+            f"Your plan allows {limit} field users (reps and managers), and all are in use. "
+            "Contact Routara to upgrade your plan."
+        )
+
+
 class CreateUserSerializer(serializers.ModelSerializer):
     """Used for create-admin/create-manager/create-employee. The role isn't
     a client-supplied field - the view sets it based on which endpoint was
@@ -95,6 +112,8 @@ class CreateUserSerializer(serializers.ModelSerializer):
             raise ClientException("Password does not match.")
         _validate_password_window(attrs["password"])
         validate_password(attrs["password"])
+
+        _check_field_user_limit(self.context["role"])
 
         # Someone who already works for another company keeps their own
         # password. Only admins and managers can be in several companies.

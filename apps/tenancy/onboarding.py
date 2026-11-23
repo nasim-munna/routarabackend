@@ -13,6 +13,7 @@ from .context import use_company
 from .models import Company
 
 TRIAL_DAYS = 14
+TRIAL_FIELD_USERS = 10
 
 # Reps can't record a no-order visit without a reason, so every company starts
 # with the common ones. Admins can add more.
@@ -42,6 +43,7 @@ def start_company(*, company_name, first_name, email, phone, last_name="", passw
             phone=phone,
             status=Company.Status.TRIAL,
             trial_ends_at=timezone.now() + timedelta(days=TRIAL_DAYS),
+            field_user_limit=TRIAL_FIELD_USERS,
         )
         with use_company(company):
             for name in DEFAULT_REASONS:

@@ -29,7 +29,7 @@ def get_user_from_token(token):
 
     user_id = validated_token.get("user_id")
     try:
-        return User.objects.get(id=user_id, is_deleted=False)
+        return User.objects.select_related("company").get(id=user_id, is_deleted=False)
     except User.DoesNotExist:
         return AnonymousUser()
 

@@ -94,6 +94,8 @@ class ResetPasswordView(APIView):
 class CompaniesView(APIView):
     """The companies the signed-in person works for, to switch between."""
 
+    allowed_when_paused = True
+
     def get(self, request):
         return success_response("Companies retrieved successfully", companies_of(request.user))
 
@@ -101,6 +103,8 @@ class CompaniesView(APIView):
 class SwitchCompanyView(APIView):
     """New sign-in tokens for the same person in another of their companies.
     The old refresh token is retired so the previous session can't linger."""
+
+    allowed_when_paused = True
 
     def post(self, request):
         try:
@@ -181,6 +185,8 @@ class CompleteAccountView(APIView):
 
 
 class MeView(APIView):
+    allowed_when_paused = True
+
     def get(self, request):
         return success_response("User profile retrieved successfully", UserSerializer(request.user).data)
 
