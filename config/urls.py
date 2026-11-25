@@ -5,7 +5,6 @@ from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 urlpatterns = [
-    path("admin/", admin.site.urls),
     path("api/v1/", include("users.urls")),
     path("api/v1/", include("tenancy.urls")),
     path("api/v1/", include("company.urls")),
@@ -27,6 +26,11 @@ urlpatterns = [
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
 ]
+
+# Django's own admin site is a second way in with full access to every company,
+# so it stays off unless DJANGO_ADMIN_ENABLED is set (or while developing).
+if settings.DJANGO_ADMIN_ENABLED or settings.DEBUG:
+    urlpatterns.append(path("admin/", admin.site.urls))
 
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

@@ -39,6 +39,6 @@ class ConversationSerializer(serializers.ModelSerializer):
         if other is None:
             return None
 
-        from users.serializers import UserSerializer
+        from users.serializers import ContactSerializer
 
-        return UserSerializer(other.user).data
+        return ContactSerializer(other.user).data

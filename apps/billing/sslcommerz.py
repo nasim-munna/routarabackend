@@ -40,12 +40,12 @@ def _host():
 
 def _post(url, fields):
     request = Request(url, data=urlencode(fields).encode(), method="POST")
-    with urlopen(request, timeout=30) as response:
+    with urlopen(request, timeout=30) as response:  # nosec B310 - always an https:// SSLCommerz address
         return json.loads(response.read().decode())
 
 
 def _get(url):
-    with urlopen(url, timeout=30) as response:
+    with urlopen(url, timeout=30) as response:  # nosec B310 - always an https:// SSLCommerz address
         return json.loads(response.read().decode())
 
 

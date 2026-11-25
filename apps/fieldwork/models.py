@@ -1,8 +1,15 @@
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.utils import timezone
 
 from common.models import TimeStampedModel
 from tenancy.models import CompanyOwned
+
+
+def visit_photo_path(visit, filename):
+    """Each company's photos in their own folder. The file name is random
+    (see VisitPhotoView), so a photo's address can't be guessed."""
+    return f"visits/{visit.company_id}/{timezone.now():%Y/%m}/{filename}"
 
 
 class FieldSettings(CompanyOwned, TimeStampedModel):
@@ -64,7 +71,7 @@ class Visit(CompanyOwned, TimeStampedModel):
     outcome = models.CharField(max_length=20, choices=Outcome.choices)
     reason = models.ForeignKey(NonProductiveReason, on_delete=models.PROTECT, null=True, blank=True, related_name="visits")
     note = models.CharField(max_length=300, blank=True)
-    photo = models.ImageField(upload_to="visits/%Y/%m/", null=True, blank=True)
+    photo = models.ImageField(upload_to=visit_photo_path, null=True, blank=True)
 
     class Meta:
         ordering = ["-captured_at"]

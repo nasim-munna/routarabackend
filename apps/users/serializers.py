@@ -49,6 +49,19 @@ class UserSerializer(serializers.ModelSerializer):
         return get_last_active_at(obj.id)
 
 
+class ContactSerializer(serializers.ModelSerializer):
+    """What anyone in the company may see about a colleague: enough to find
+    and message them, without private details such as NID or address."""
+
+    division_name = serializers.CharField(source="division.name", read_only=True, default=None)
+    territory_name = serializers.CharField(source="territory.name", read_only=True, default=None)
+
+    class Meta:
+        model = User
+        fields = ("id", "first_name", "last_name", "email", "phone", "role", "division", "division_name", "territory_name")
+        read_only_fields = fields
+
+
 class PeopleTrackerTokenObtainPairSerializer(TokenObtainPairSerializer):
     """Adds role/division_id claims to the JWT and returns
     is_account_completed alongside the tokens (parity with the legacy

@@ -42,6 +42,10 @@ BILLING_SELLER_NAME=Routara
 BILLING_SELLER_DETAILS=Your company, address, trade licence no.
 ```
 
+Django's own admin site (`/admin/`) is off on servers. It gives full access to
+every company, so only switch it on (`DJANGO_ADMIN_ENABLED=true`) for a short
+maintenance job, then switch it off again.
+
 In SSLCommerz's merchant panel, set the IPN address to
 `https://app.routara.com.bd/api/v1/billing/sslcommerz/ipn`.
 
@@ -52,7 +56,7 @@ company", with no user limit. Nothing is lost.
 
 1. **Back up the database** and photos (`deploy/backup.sh`), and copy the backup off the server.
 2. Upload the code and run `deploy/update.sh` as usual. It runs the migrations.
-3. Rename the first company if you like, in Django admin (`/admin/`) under Companies.
+3. Rename the first company if you like: sign in as its admin and use **Company** under Sales setup.
 4. Create your owner login. It asks for a password:
 
    ```bash

@@ -143,6 +143,9 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 AUTH_USER_MODEL = "users.User"
 
+# Django's admin site at /admin/. Off on servers unless switched on.
+DJANGO_ADMIN_ENABLED = env_bool("DJANGO_ADMIN_ENABLED", False)
+
 # Email alone isn't unique: one person can work for several companies.
 AUTHENTICATION_BACKENDS = ["users.backends.EmailBackend"]
 # Django warns that the email isn't unique; that backend is built for it.
@@ -214,7 +217,13 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "common.exceptions.custom_exception_handler",
     # Behind the server's proxy every visitor shares one address, so these are
     # overall limits; password emails are also limited per email address.
-    "DEFAULT_THROTTLE_RATES": {"signup": "60/hour", "password_email": "120/hour", "password_email_per_address": "5/hour"},
+    "DEFAULT_THROTTLE_RATES": {
+        "signup": "60/hour",
+        "password_email": "120/hour",
+        "password_email_per_address": "5/hour",
+        "login": "1200/hour",
+        "login_per_address": "15/hour",
+    },
     # Wire format is camelCase (matches the existing/updated Kotlin app's
     # data classes) even though every serializer/service internally uses
     # Python's snake_case convention - these renderer/parser classes

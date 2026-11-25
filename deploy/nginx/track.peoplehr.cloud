@@ -19,6 +19,8 @@ server {
     proxy_set_header X-Forwarded-Proto https;
 
     location /ws/ {
+        # The sign-in token travels in this address, so it isn't logged.
+        access_log off;
         proxy_pass http://127.0.0.1:8001;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
@@ -36,6 +38,9 @@ server {
     location /media/ {
         alias /var/www/peopletrack/backend/media/;
         expires 7d;
+        # Uploaded files are only ever shown as pictures, never run as pages.
+        add_header X-Content-Type-Options nosniff always;
+        add_header Content-Security-Policy "default-src 'none'; img-src 'self'; sandbox" always;
     }
 
     # The API's documentation stays off the public internet.

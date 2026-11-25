@@ -1,6 +1,14 @@
 import pytest
+from django.core.cache import cache
 
 from tenancy import context
+
+
+@pytest.fixture(autouse=True)
+def _fresh_limits():
+    """Sign-in and email limits are counted in the cache; each test starts clean."""
+    cache.clear()
+    yield
 
 
 @pytest.fixture(autouse=True)

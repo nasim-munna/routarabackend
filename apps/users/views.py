@@ -13,7 +13,7 @@ from common.permissions import authorize_can_view_user_data, role_required
 from common.response import success_response
 from common.roles import Role
 
-from common.throttles import PerEmailThrottle
+from common.throttles import LoginPerEmailThrottle, PerEmailThrottle
 from tenancy.models import Company
 
 from .accounts import companies_of, record_in, records_of, set_password_everywhere, works_elsewhere
@@ -28,6 +28,7 @@ from .serializers import (
     UpdatePasswordSerializer,
     UpdatePersonalInfoSerializer,
     UserSerializer,
+    ContactSerializer,
 )
 
 
@@ -50,6 +51,9 @@ def signed_in(message, user, access, refresh, status=200):
 class LoginView(TokenObtainPairView):
     permission_classes = [permissions.AllowAny]
     serializer_class = PeopleTrackerTokenObtainPairSerializer
+    # Guessing passwords is slowed down per email address, and overall.
+    throttle_classes = [ScopedRateThrottle, LoginPerEmailThrottle]
+    throttle_scope = "login"
 
     def post(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -198,6 +202,13 @@ class OthersListView(generics.ListAPIView):
     (company-wide) - but no other Employees."""
 
     serializer_class = UserSerializer
+
+    def get_serializer_class(self):
+        # Reps only need to know who to message, not colleagues' NID numbers,
+        # dates of birth or home addresses.
+        if getattr(self.request.user, "role", None) in (Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER):
+            return UserSerializer
+        return ContactSerializer
 
     def get_queryset(self):
         user = self.request.user

@@ -1,8 +1,10 @@
+import uuid
 from datetime import timedelta
 
 from django.conf import settings
 from django.shortcuts import get_object_or_404
 from django.utils.dateparse import parse_date
+from PIL import Image, UnidentifiedImageError
 from rest_framework.decorators import action
 from rest_framework.parsers import JSONParser, MultiPartParser
 from rest_framework.response import Response
@@ -121,6 +123,9 @@ class SyncView(FieldView):
         return success_response("Synced.", services.sync(request.user, request.data))
 
 
+PHOTO_TYPES = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
+
+
 class VisitPhotoView(FieldView):
     parser_classes = [MultiPartParser]
 
@@ -131,8 +136,20 @@ class VisitPhotoView(FieldView):
             raise ClientException("Attach a photo.")
         if photo.size > settings.VISIT_PHOTO_MAX_BYTES:
             raise ClientException("That photo is too large.")
-        if not (photo.content_type or "").startswith("image/"):
+        # The phone's own description of the file isn't trusted: the content
+        # must really be a JPEG, PNG or WebP picture. Anything else (an SVG or
+        # HTML page with a script in it, say) would otherwise be served from
+        # the panel's own address.
+        try:
+            image = Image.open(photo)
+            kind = image.format
+            image.verify()
+        except (UnidentifiedImageError, OSError, SyntaxError, ValueError, Image.DecompressionBombError):
             raise ClientException("That file isn't an image.")
+        if kind not in PHOTO_TYPES:
+            raise ClientException("Send the photo as a JPEG, PNG or WebP picture.")
+        photo.seek(0)
+        photo.name = f"{uuid.uuid4().hex}.{PHOTO_TYPES[kind]}"
         visit.photo = photo
         visit.save(update_fields=["photo", "updated_at"])
         return success_response("Photo saved.")
