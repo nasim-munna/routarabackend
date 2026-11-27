@@ -1,10 +1,11 @@
 from rest_framework.views import APIView
 
+from common.exceptions import ClientException
 from common.permissions import role_required
 from common.response import success_response
 from common.roles import Role
 
-from . import services
+from . import ranking, services
 
 
 class DashboardStatsView(APIView):
@@ -33,3 +34,25 @@ class OpsOverviewView(APIView):
 
     def get(self, request):
         return success_response("Overview retrieved successfully.", services.get_ops_overview(request.user))
+
+
+class RankingView(APIView):
+    """Salesperson ranking for a period. Admins see every rep, managers their
+    division, and reps the top of their division plus their own place."""
+
+    permission_classes = [role_required(Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER, Role.EMPLOYEE)]
+
+    def get(self, request):
+        params = request.query_params
+        division = params.get("division")
+        if division and not division.isdigit():
+            raise ClientException("`division` must be a division id.")
+        data = ranking.leaderboard(
+            request.user,
+            period=params.get("period") or "month",
+            measure=params.get("by") or "sales",
+            first=ranking.parse_day(params.get("from")),
+            last=ranking.parse_day(params.get("to")),
+            division_id=int(division) if division else None,
+        )
+        return success_response("Ranking retrieved successfully", data)
