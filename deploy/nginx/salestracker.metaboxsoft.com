@@ -1,14 +1,19 @@
 # Public :443 is nginx's stream block in nginx.conf, which sends
-# track.peoplehr.cloud here by SNI and every other site to Apache. Port 80 and
+# salestracker.metaboxsoft.com (and the old track.peoplehr.cloud, kept for
+# phones that still have it) here by SNI, and every other site to Apache. Port 80 and
 # certificate renewal stay on Apache. Because of that stream hop every client
 # appears as 127.0.0.1 here, so per-IP limits can't be used in this file.
 
 server {
     listen 127.0.0.1:8543 ssl;
-    server_name track.peoplehr.cloud;
+    server_name salestracker.metaboxsoft.com track.peoplehr.cloud;
 
-    ssl_certificate /etc/letsencrypt/live/track.peoplehr.cloud/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/track.peoplehr.cloud/privkey.pem;
+    ssl_certificate /etc/letsencrypt/live/salestracker.metaboxsoft.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/salestracker.metaboxsoft.com/privkey.pem;
+
+    # Browsers always use HTTPS for this address (30 days). Not for other
+    # subdomains, because other sites share these domains.
+    add_header Strict-Transport-Security "max-age=2592000" always;
 
     # Visit photos are larger than nginx's 1 MB default.
     client_max_body_size 15m;
@@ -39,6 +44,7 @@ server {
         alias /var/www/peopletrack/backend/media/;
         expires 7d;
         # Uploaded files are only ever shown as pictures, never run as pages.
+        add_header Strict-Transport-Security "max-age=2592000" always;
         add_header X-Content-Type-Options nosniff always;
         add_header Content-Security-Policy "default-src 'none'; img-src 'self'; sandbox" always;
     }

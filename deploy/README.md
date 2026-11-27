@@ -1,13 +1,14 @@
 # Deploying Routara
 
-Routara runs at `https://track.peoplehr.cloud`, from `/var/www/peopletrack`, on a
-server it shares with other sites. Change only what belongs to Routara:
+Routara runs at `https://salestracker.metaboxsoft.com`, from `/var/www/peopletrack`,
+on a server it shares with other sites. The old address `track.peoplehr.cloud`
+still reaches it, for phones that have the old app; it shares the certificate. Change only what belongs to Routara:
 
 | Routara's | Not Routara's, leave alone |
 |---|---|
 | `/var/www/peopletrack`, database and role `routara`, user `routara` | Everything else in `/var/www`, other databases, MySQL |
 | `routara-*` services, ports 3000, 8000 and 8001 | Other services, Docker, the `adms` supervisor job |
-| `/etc/nginx/sites-available/track.peoplehr.cloud` | The `stream` block in `nginx.conf`, Apache's sites |
+| `/etc/nginx/sites-available/salestracker.metaboxsoft.com`, its two lines in the `stream` map, Apache's `salestracker.metaboxsoft.com.conf` and `track.peoplehr.cloud.conf` | The rest of `nginx.conf`, other Apache sites |
 
 The panel is at `/`, the API at `/api/v1/`, and live tracking at `/ws/`.
 
