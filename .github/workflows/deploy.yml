@@ -1,0 +1,28 @@
+# Auto-deploy to the Metaboxsoft VPS on every push to main.
+# Needs one repository secret: VPS_SSH_KEY (the github-actions deploy key; it can only start a deploy).
+# The server fetches the commit itself, builds, backs up the database, migrates, switches and
+# checks the site; if the new version does not answer it goes back to the previous one.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-salestracker
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Deploy on the server
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          echo "200.97.184.89 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBwgtc9dbZSPok9vgz3jjdBOJRJ3UuSaq0wbCAogzhHo" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o ServerAliveInterval=30 deploy@200.97.184.89 "salestracker "
