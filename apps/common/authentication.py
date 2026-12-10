@@ -4,9 +4,9 @@ from rest_framework_simplejwt.authentication import JWTAuthentication
 from common.roles import Role
 
 PAUSED_MESSAGES = {
-    "SUSPENDED": "Your company's Routara account is paused. Please contact Routara to turn it back on.",
-    "TRIAL_ENDED": "Your free trial has ended. Contact Routara to choose a plan and keep going.",
-    "UNPAID": "Your Routara invoice is overdue. An admin can pay it from Billing to turn everything back on.",
+    "SUSPENDED": "Your company's Metaboxsoft SalesTracker account is paused. Please contact Metaboxsoft to turn it back on.",
+    "TRIAL_ENDED": "Your free trial has ended. Contact Metaboxsoft to choose a plan and keep going.",
+    "UNPAID": "Your Metaboxsoft SalesTracker invoice is overdue. An admin can pay it from Billing to turn everything back on.",
 }
 
 

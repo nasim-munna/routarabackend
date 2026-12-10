@@ -12,7 +12,7 @@ class Invoice(CompanyOwned):
         VOID = "VOID", "Cancelled"
 
     class Via(models.TextChoices):
-        MANUAL = "MANUAL", "Recorded by Routara"
+        MANUAL = "MANUAL", "Recorded by Metaboxsoft"
         SSLCOMMERZ = "SSLCOMMERZ", "Paid online"
 
     period_start = models.DateField()

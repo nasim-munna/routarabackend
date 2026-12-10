@@ -75,7 +75,7 @@ class ForgotPasswordView(APIView):
         email = str(request.data.get("email") or "").strip()
         if email:
             send_reset_link(User.objects.normalize_email(email))
-        return success_response("If that email has a Routara login, a link to reset the password is on its way.")
+        return success_response("If that email has a Metaboxsoft SalesTracker login, a link to reset the password is on its way.")
 
 
 class ResetPasswordView(APIView):
@@ -150,7 +150,7 @@ class _CreateUserByRoleView(generics.CreateAPIView):
         send_invitation(user, Company.objects.get(pk=user.company_id).name, joins)
         if joins:
             return success_response(
-                f"{self.target_role.label} added. They already have a Routara login, so they sign in with their own "
+                f"{self.target_role.label} added. They already have a Metaboxsoft SalesTracker login, so they sign in with their own "
                 "password and can switch to this company."
             )
         return success_response(f"{self.target_role.label} account created successfully")

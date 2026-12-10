@@ -97,7 +97,7 @@ def _check_field_user_limit(role):
     if limit is not None and company.field_user_count() >= limit:
         raise ClientException(
             f"Your plan allows {limit} field users (reps and managers), and all are in use. "
-            "Contact Routara to upgrade your plan."
+            "Contact Metaboxsoft to upgrade your plan."
         )
 
 

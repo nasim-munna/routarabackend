@@ -27,12 +27,12 @@ class SignupSerializer(serializers.Serializer):
         if attrs["password"] != attrs.pop("confirm_password"):
             raise ClientException("Password does not match.")
 
-        # Someone who already has a Routara login starts the new company with
+        # Someone who already has a Metaboxsoft SalesTracker login starts the new company with
         # that same login, so they must prove it's theirs.
         existing = records_of(attrs["email"])
         if existing:
             if not existing[0].check_password(attrs["password"]):
-                raise ClientException("This email already has a Routara login. Use that password to add a new company.")
+                raise ClientException("This email already has a Metaboxsoft SalesTracker login. Use that password to add a new company.")
             attrs["password_hash"] = existing[0].password
             attrs.pop("password")
             return attrs

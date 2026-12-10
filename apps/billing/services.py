@@ -67,10 +67,10 @@ def issue_invoice(company, period_start, today=None):
         )
     _tell_admins(
         company,
-        f"Routara invoice {invoice.number} for {company.name}",
+        f"Metaboxsoft SalesTracker invoice {invoice.number} for {company.name}",
         f"""Hello,
 
-Your Routara invoice {invoice.number} is ready.
+Your Metaboxsoft SalesTracker invoice {invoice.number} is ready.
 
 Period: {invoice.period_start:%d %b %Y} to {invoice.period_end:%d %b %Y}
 Field users: {invoice.field_users} at {money(invoice.unit_price)} each
@@ -79,7 +79,7 @@ Due by: {invoice.due_on:%d %b %Y}
 
 View and pay it under Billing in the web panel: {emails.panel_link("/billing")}
 
-The Routara team
+The Metaboxsoft team
 """,
     )
     return invoice
@@ -136,7 +136,7 @@ def mark_paid(invoice, via, reference=""):
 
 Thank you. We've received {money(invoice.amount)} for invoice {invoice.number} ({invoice.period_start:%d %b %Y} to {invoice.period_end:%d %b %Y}).
 
-The Routara team
+The Metaboxsoft team
 """,
     )
     return invoice
@@ -162,16 +162,16 @@ def chase_overdue(today=None):
             last = due_reminders == len(reminder_days)
             _tell_admins(
                 company,
-                f"Reminder: Routara invoice {invoice.number} is overdue",
+                f"Reminder: Metaboxsoft SalesTracker invoice {invoice.number} is overdue",
                 f"""Hello,
 
 Invoice {invoice.number} for {money(invoice.amount)} was due on {invoice.due_on:%d %b %Y} and is still unpaid.
 
-{"Please pay it today. If it stays unpaid, your company's Routara account will be paused tomorrow." if last else "Please pay it soon to keep your team working without interruption."}
+{"Please pay it today. If it stays unpaid, your company's Metaboxsoft SalesTracker account will be paused tomorrow." if last else "Please pay it soon to keep your team working without interruption."}
 
 Pay under Billing in the web panel: {emails.panel_link("/billing")}
 
-The Routara team
+The Metaboxsoft team
 """,
             )
         if late > reminder_days[-1] and company.status != Company.Status.SUSPENDED:

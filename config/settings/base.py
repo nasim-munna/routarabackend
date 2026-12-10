@@ -333,7 +333,7 @@ EMAIL_HOST_USER = env("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
 EMAIL_TIMEOUT = 10
-DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "Routara <no-reply@localhost>")
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "Metaboxsoft SalesTracker <no-reply@localhost>")
 
 # Taka per field user per month, by plan. The owner console can set a
 # different price for any one company.
@@ -351,7 +351,7 @@ SSLCOMMERZ_SANDBOX = env_bool("SSLCOMMERZ_SANDBOX", True)
 
 # Who invoices come from, printed at the top of each one.
 BILLING_SELLER = {
-    "name": env("BILLING_SELLER_NAME", "Routara"),
+    "name": env("BILLING_SELLER_NAME", "Metaboxsoft Technologies"),
     "details": env("BILLING_SELLER_DETAILS", ""),
 }
 

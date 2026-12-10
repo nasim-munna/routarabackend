@@ -52,7 +52,7 @@ def _get(url):
 def start(invoice, user):
     """Opens a payment for `invoice` and returns the page to send the person to."""
     if not enabled():
-        raise ClientException("Online payment isn't set up yet. Please pay by bank transfer and tell Routara.")
+        raise ClientException("Online payment isn't set up yet. Please pay by bank transfer and tell Metaboxsoft.")
     if invoice.status != Invoice.Status.UNPAID:
         raise ClientException("This invoice doesn't need paying.")
 
@@ -77,7 +77,7 @@ def start(invoice, user):
         "cus_country": "Bangladesh",
         "shipping_method": "NO",
         "num_of_item": 1,
-        "product_name": f"Routara {invoice.number}",
+        "product_name": f"Metaboxsoft SalesTracker {invoice.number}",
         "product_category": "Software subscription",
         "product_profile": "non-physical-goods",
     }

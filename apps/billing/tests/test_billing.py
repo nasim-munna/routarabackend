@@ -105,7 +105,7 @@ def test_overdue_invoice_reminds_then_pauses_then_payment_reopens(owner, custome
     assert body(admin.get("/api/v1/billing"))["data"]["invoices"][0]["status"] == "UNPAID"
 
     paid = owner.post(f"/api/v1/owner/invoices/{invoice.id}/mark-paid", {"reference": "Bank TT 4471"}, format="json")
-    assert paid.status_code == 200 and body(paid)["data"]["paidVia"] == "Recorded by Routara"
+    assert paid.status_code == 200 and body(paid)["data"]["paidVia"] == "Recorded by Metaboxsoft"
     assert admin.get("/api/v1/outlet-channels").status_code == 200
 
 

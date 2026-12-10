@@ -59,16 +59,16 @@ def start_company(*, company_name, first_name, email, phone, last_name="", passw
 
     emails.send(
         email,
-        f"Welcome to Routara, {company.name}",
+        f"Welcome to Metaboxsoft SalesTracker, {company.name}",
         f"""Hello {first_name},
 
-Your company {company.name} is set up on Routara, with a free trial for the next {TRIAL_DAYS} days.
+Your company {company.name} is set up on Metaboxsoft SalesTracker, with a free trial for the next {TRIAL_DAYS} days.
 
 Sign in to the web panel: {emails.panel_link("/login")}
 
-To get going, add your territories, products and outlets, then add your team. Your reps sign in to the Routara mobile app with the email you give them.
+To get going, add your territories, products and outlets, then add your team. Your reps sign in to the SalesTracker mobile app with the email you give them.
 
-The Routara team
+The Metaboxsoft team
 """,
     )
     return company, admin

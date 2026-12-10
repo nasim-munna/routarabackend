@@ -90,7 +90,7 @@ def test_an_existing_login_can_start_another_company(django_capture_on_commit_ca
     User.objects.create_user(email="rina@fresh.test", password=PASSWORD, role=Role.ADMIN)
 
     wrong = sign_up(django_capture_on_commit_callbacks, password="not-hers-99", confirmPassword="not-hers-99")
-    assert wrong.status_code == 400 and "already has a Routara login" in body(wrong)["message"]
+    assert wrong.status_code == 400 and "already has a Metaboxsoft SalesTracker login" in body(wrong)["message"]
 
     response = sign_up(django_capture_on_commit_callbacks)
     assert response.status_code == 201

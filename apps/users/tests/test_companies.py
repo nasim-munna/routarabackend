@@ -63,7 +63,7 @@ def test_adding_someone_from_another_company_keeps_their_login(two_companies):
 
     response = add_manager(boss, "owner@x.test")
     assert response.status_code == 200, response.content
-    assert "already have a Routara login" in body(response)["message"]
+    assert "already have a Metaboxsoft SalesTracker login" in body(response)["message"]
 
     with all_companies():
         records = User.objects.filter(email="owner@x.test").order_by("id")
