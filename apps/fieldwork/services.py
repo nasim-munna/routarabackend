@@ -12,6 +12,8 @@ from catalog.models import Product, ProductPrice
 from common.dates import business_date
 from common.exceptions import ClientException
 from common.geo import distance_m
+from location.gps import FakeLocation, parse_accuracy, parse_mock, refuse_fake
+from location.models import GpsAlert
 from planning.models import Beat, ItineraryDay, MonthlyTarget
 from planning.services import parse_month
 from tenancy.services import next_number
@@ -81,6 +83,7 @@ def record_visit(user, data):
         if reason is None:
             raise ClientException("Give a reason for a visit with no order.")
 
+    refuse_fake(user, GpsAlert.Source.VISIT, data)
     latitude, longitude = data.get("latitude"), data.get("longitude")
     meters = _distance_to_outlet(outlet, latitude, longitude)
 
@@ -95,6 +98,8 @@ def record_visit(user, data):
         longitude=longitude,
         distance_m=meters,
         within_range=True,
+        mock=parse_mock(data.get("mock")),
+        accuracy_m=parse_accuracy(data.get("accuracy")),
         outcome=outcome,
         reason=reason,
         note=str(data.get("note") or "")[:300],
@@ -211,6 +216,8 @@ def record_new_outlet(user, data):
     distributor = Distributor.objects.filter(territories=user.territory_id, is_active=True).order_by("id").first()
     if distributor is None:
         raise ClientException("Your territory has no distributor yet.")
+    if data.get("latitude") is not None:
+        refuse_fake(user, GpsAlert.Source.OUTLET, data)
 
     outlet = Outlet.objects.create(
         client_id=data["clientId"],
@@ -251,6 +258,7 @@ def update_outlet(user, data):
         if key in data:
             setattr(outlet, field, str(data[key] or ""))
     if outlet.latitude is None and data.get("latitude") is not None and data.get("longitude") is not None:
+        refuse_fake(user, GpsAlert.Source.OUTLET, data)
         outlet.latitude, outlet.longitude = data["latitude"], data["longitude"]
     outlet.save()
     return outlet
@@ -263,6 +271,10 @@ def _run(handler, user, item):
         with transaction.atomic():
             record = handler(user, item)
         return {"client_id": key, "ok": True, "server_id": record.pk, "error": None}
+    except FakeLocation as error:
+        # The item's own work was rolled back; the alert is kept.
+        error.save_alert()
+        return {"client_id": key, "ok": False, "server_id": None, "error": str(error.detail)}
     except ClientException as error:
         return {"client_id": key, "ok": False, "server_id": None, "error": str(error.detail)}
 

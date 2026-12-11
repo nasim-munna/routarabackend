@@ -2,12 +2,15 @@ from collections import defaultdict
 from calendar import monthrange
 from datetime import date as date_cls
 
+from django.db.models import Count
 from django.utils import timezone
 
-from common.dates import business_date
+from common.dates import business_date, business_day_bounds
 from common.exceptions import ClientException
 from common.geo import distance_m
 from common.roles import Role
+from location.gps import FAKE_GPS_MESSAGE, UPDATE_APP_MESSAGE, record_alert
+from location.models import GpsAlert
 
 from .models import Attendance
 
@@ -31,11 +34,30 @@ def check_in_zone(user, lat, lng):
         raise ClientException(f"You are {outside} m from your zone. Go inside {territory.name} to check in.")
 
 
-def record_attendance(user, attendance_type, lat, lng):
+def check_real_location(user, attendance_type, lat, lng, mock):
+    """A check-in from a fake GPS app is refused. A check-out from one still
+    goes through, so nobody is stuck checked in, but it is flagged. Either way
+    the manager sees an alert. When the company asks for it, an app too old
+    to say whether its GPS is fake can't check in at all."""
+
+    from fieldwork.models import FieldSettings
+
+    checking_in = attendance_type == Attendance.Type.CHECK_IN
+    if mock:
+        source = GpsAlert.Source.CHECK_IN if checking_in else GpsAlert.Source.CHECK_OUT
+        record_alert(user, GpsAlert.Kind.FAKE_GPS, source, lat, lng, blocked=checking_in)
+        if checking_in:
+            raise ClientException(FAKE_GPS_MESSAGE)
+    elif mock is None and checking_in and FieldSettings.load().require_gps_check:
+        raise ClientException(UPDATE_APP_MESSAGE)
+
+
+def record_attendance(user, attendance_type, lat, lng, mock=None, accuracy=None):
     """Check-in must be inside the zone. Check-out works anywhere, so nobody
     is stuck checked in, and its location is still kept. You can't check in
     twice in a row, or check out without having checked in."""
 
+    check_real_location(user, attendance_type, lat, lng, mock)
     if attendance_type == Attendance.Type.CHECK_IN:
         check_in_zone(user, lat, lng)
 
@@ -52,7 +74,9 @@ def record_attendance(user, attendance_type, lat, lng):
     # A check-out belongs to the day of the check-in it closes, the same rule
     # as auto_checkout_stale_users, so a shift past midnight stays one block.
     date = last_record.date if attendance_type == Attendance.Type.CHECK_OUT else business_date(now)
-    return Attendance.objects.create(user=user, date=date, timestamp=now, type=attendance_type, latitude=lat, longitude=lng)
+    return Attendance.objects.create(
+        user=user, date=date, timestamp=now, type=attendance_type, latitude=lat, longitude=lng, mock=mock, accuracy_m=accuracy
+    )
 
 
 def build_blocks(records):
@@ -194,6 +218,14 @@ def get_roster(viewer, for_date):
     ).order_by("timestamp"):
         by_user[record.user_id].append(record)
 
+    start, end = business_day_bounds(for_date)
+    alerts = dict(
+        GpsAlert.objects.filter(user_id__in=[person.id for person in staff], created_at__gte=start, created_at__lt=end)
+        .values("user_id")
+        .annotate(count=Count("id"))
+        .values_list("user_id", "count")
+    )
+
     roster = []
     for person in staff:
         blocks = build_blocks(by_user.get(person.id, []))
@@ -218,6 +250,7 @@ def get_roster(viewer, for_date):
                 "last_check_out": blocks[-1]["check_out_time"] if blocks else None,
                 "total_hours": calculate_total_hours(blocks),
                 "sessions": len(blocks),
+                "gps_alerts": alerts.get(person.id, 0),
             }
         )
     return roster

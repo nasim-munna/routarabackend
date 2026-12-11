@@ -22,9 +22,7 @@ class CheckInView(APIView):
     def post(self, request):
         serializer = CheckInOutSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        services.record_attendance(
-            request.user, Attendance.Type.CHECK_IN, serializer.validated_data["lat"], serializer.validated_data["lng"]
-        )
+        services.record_attendance(request.user, Attendance.Type.CHECK_IN, **serializer.validated_data)
         return success_response("Checked in successfully.")
 
 
@@ -34,9 +32,7 @@ class CheckOutView(APIView):
     def post(self, request):
         serializer = CheckInOutSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        services.record_attendance(
-            request.user, Attendance.Type.CHECK_OUT, serializer.validated_data["lat"], serializer.validated_data["lng"]
-        )
+        services.record_attendance(request.user, Attendance.Type.CHECK_OUT, **serializer.validated_data)
         return success_response("Checked out successfully.")
 
 

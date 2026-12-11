@@ -22,6 +22,10 @@ class FieldSettings(CompanyOwned, TimeStampedModel):
         max_digits=5, decimal_places=2, default=0, validators=[MinValueValidator(0), MaxValueValidator(100)],
         help_text="Zero means reps can't give a discount.",
     )
+    require_gps_check = models.BooleanField(
+        default=False,
+        help_text="Reps must use app 1.3.0 or later, which checks for fake GPS, to check in.",
+    )
 
     class Meta:
         constraints = [
@@ -68,6 +72,8 @@ class Visit(CompanyOwned, TimeStampedModel):
     longitude = models.FloatField(null=True, blank=True)
     distance_m = models.FloatField(null=True, blank=True)
     within_range = models.BooleanField(null=True)
+    mock = models.BooleanField(null=True, help_text="True when the phone said the location came from a fake GPS app. Empty from app versions before 1.3.0.")
+    accuracy_m = models.FloatField(null=True, blank=True)
     outcome = models.CharField(max_length=20, choices=Outcome.choices)
     reason = models.ForeignKey(NonProductiveReason, on_delete=models.PROTECT, null=True, blank=True, related_name="visits")
     note = models.CharField(max_length=300, blank=True)

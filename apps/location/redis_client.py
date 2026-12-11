@@ -40,3 +40,8 @@ LIVE_INDEX_KEY = f"{settings.REDIS_PREFIX}location:live:index"
 
 def live_location_key(user_id):
     return f"{settings.REDIS_PREFIX}location:live:{user_id}"
+
+
+def live_alert_key(user_id, kind):
+    """Set for a few minutes after a live GPS alert, so the next ones wait."""
+    return f"{settings.REDIS_PREFIX}location:alert:{kind}:{user_id}"

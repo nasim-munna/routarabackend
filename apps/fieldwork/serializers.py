@@ -6,7 +6,7 @@ from .models import FieldSettings, NonProductiveReason, Order, OrderLine, Visit
 class FieldSettingsSerializer(serializers.ModelSerializer):
     class Meta:
         model = FieldSettings
-        fields = ("snapshot_minutes", "order_radius_m", "photo_required", "max_discount_percent")
+        fields = ("snapshot_minutes", "order_radius_m", "photo_required", "max_discount_percent", "require_gps_check")
 
 
 class ReasonSerializer(serializers.ModelSerializer):
@@ -50,7 +50,7 @@ class VisitSerializer(serializers.ModelSerializer):
         model = Visit
         fields = (
             "id", "date", "captured_at", "employee", "employee_name", "outlet", "outlet_name",
-            "outcome", "reason_name", "note", "distance_m", "within_range", "photo_url",
+            "outcome", "reason_name", "note", "distance_m", "within_range", "mock", "accuracy_m", "photo_url",
         )
         read_only_fields = fields
 

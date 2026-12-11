@@ -73,10 +73,12 @@ def get_live_positions(viewer):
             point = live[person.id]
             latitude, longitude = point["lat"], point["lng"]
             sync_time = int(point["synced_at"] * 1000)
+            mock = bool(point.get("mock"))
         elif person.id in stored:
             snapshot = stored[person.id]
             latitude, longitude = snapshot.latitude, snapshot.longitude
             sync_time = int(snapshot.created_at.timestamp() * 1000)
+            mock = bool(snapshot.mock)
         else:
             continue
 
@@ -95,6 +97,7 @@ def get_live_positions(viewer):
                 "longitude": longitude,
                 "sync_time": sync_time,
                 "is_live": person.id in live,
+                "mock": mock,
                 "status": presence_status(last_seen.get(person.id)),
                 "last_active_at": timestamp_to_datetime(last_seen.get(person.id)),
             }

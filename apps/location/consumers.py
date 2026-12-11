@@ -4,7 +4,9 @@ heartbeats - mirroring how the legacy Kotlin app kept a single STOMP
 connection open (via LocationForegroundService) and multiplexed several
 destinations (/app/location, /app/heartbeat) over it. Message shape:
 
-    {"type": "location.update", "lat": 23.81, "lng": 90.41}
+    {"type": "location.update", "lat": 23.81, "lng": 90.41, "mock": false, "acc": 12.0}
+
+(`mock` and `acc` come from app 1.3.0 and later.)
     {"type": "heartbeat"}
 """
 
@@ -18,7 +20,9 @@ from common.roles import Role
 from common.authentication import paused_message
 from tenancy.context import set_company
 
-from .redis_client import LIVE_INDEX_KEY, get_async_client, live_location_key
+from . import gps
+from .models import GpsAlert
+from .redis_client import LIVE_INDEX_KEY, get_async_client, live_alert_key, live_location_key
 
 # Every connected socket used to join one global "tracking" group, so a
 # single location ping fanned out to every connected client - Employees
@@ -88,14 +92,22 @@ class TrackingConsumer(AsyncJsonWebsocketConsumer):
 
     async def _handle_location_update(self, content):
         lat, lng = content.get("lat"), content.get("lng")
-        if lat is None or lng is None:
+        if not all(isinstance(value, (int, float)) and not isinstance(value, bool) for value in (lat, lng)):
             return
+        if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+            return
+        mock = gps.parse_mock(content.get("mock"))
+        accuracy = gps.parse_accuracy(content.get("acc"))
+        now = time.time()
+
+        client = get_async_client()
+        previous_raw = await client.get(live_location_key(self.user_id))
+        await self._check_live_point(client, previous_raw, lat, lng, mock, accuracy, now)
 
         # Internal cache payload (read back by location/tasks.py's flush
         # job) - kept separate from the client-facing broadcast shape below.
-        cache_payload = {"lat": lat, "lng": lng, "synced_at": time.time()}
+        cache_payload = {"lat": lat, "lng": lng, "synced_at": now, "mock": mock, "acc": accuracy}
 
-        client = get_async_client()
         await client.set(
             live_location_key(self.user_id),
             json.dumps(cache_payload),
@@ -118,13 +130,47 @@ class TrackingConsumer(AsyncJsonWebsocketConsumer):
             "phone": self.user.phone,
             "divisionId": self.user.division_id,
             "districtId": self.user.district_id,
-            "syncTime": int(time.time() * 1000),
+            "syncTime": int(now * 1000),
+            "mock": bool(mock),
         }
         event = {"type": "tracking.broadcast", "payload": broadcast_payload, "company_id": self.company_id}
 
         await self.channel_layer.group_send(_all_group(self.company_id), event)
         if self.user.division_id:
             await self.channel_layer.group_send(_division_group(self.company_id, self.user.division_id), event)
+
+    async def _check_live_point(self, client, previous_raw, lat, lng, mock, accuracy, now):
+        """Keeps an alert when a live point came from a fake GPS app, or when
+        the rep got here from their last point faster than anyone can travel.
+        At most one alert of each kind per rep every few minutes."""
+
+        alerts = []
+        if mock:
+            alerts.append((GpsAlert.Kind.FAKE_GPS, ""))
+        elif previous_raw:
+            try:
+                previous = json.loads(previous_raw)
+                kmh = gps.jump_kmh(previous, lat, lng, accuracy, now - previous["synced_at"])
+            except (ValueError, KeyError, TypeError):
+                kmh = None
+            if kmh is not None and not previous.get("mock"):
+                alerts.append((GpsAlert.Kind.IMPOSSIBLE_JUMP, f"Moved at about {kmh} km/h"))
+
+        for kind, detail in alerts:
+            fresh = await client.set(live_alert_key(self.user_id, kind), 1, nx=True, ex=gps.LIVE_ALERT_GAP_SECONDS)
+            if fresh:
+                await self._save_alert(kind, lat, lng, detail)
+
+    async def _save_alert(self, kind, lat, lng, detail):
+        from asgiref.sync import sync_to_async
+
+        from tenancy.context import use_company
+
+        def save():
+            with use_company(self.company_id):
+                gps.record_alert(self.user, kind, GpsAlert.Source.LIVE, lat, lng, detail)
+
+        await sync_to_async(save)()
 
     async def _handle_heartbeat(self):
         from asgiref.sync import sync_to_async

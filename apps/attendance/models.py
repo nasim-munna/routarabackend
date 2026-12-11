@@ -17,6 +17,8 @@ class Attendance(CompanyOwned):
     type = models.CharField(max_length=20, choices=Type.choices)
     latitude = models.FloatField(null=True, blank=True)
     longitude = models.FloatField(null=True, blank=True)
+    mock = models.BooleanField(null=True, help_text="True when the phone said the location came from a fake GPS app. Empty from app versions before 1.3.0.")
+    accuracy_m = models.FloatField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

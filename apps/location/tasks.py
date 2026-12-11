@@ -80,6 +80,8 @@ def _flush_company(client, company_id, user_ids, now):
                 latitude=data["lat"],
                 longitude=data["lng"],
                 location=Point(data["lng"], data["lat"]),
+                mock=data.get("mock"),
+                accuracy_m=data.get("acc"),
             )
             created += 1
         except Exception:
