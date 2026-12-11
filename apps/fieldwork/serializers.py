@@ -6,7 +6,17 @@ from .models import FieldSettings, NonProductiveReason, Order, OrderLine, Visit
 class FieldSettingsSerializer(serializers.ModelSerializer):
     class Meta:
         model = FieldSettings
-        fields = ("snapshot_minutes", "order_radius_m", "photo_required", "max_discount_percent", "require_gps_check")
+        fields = (
+            "snapshot_minutes", "order_radius_m", "photo_required", "max_discount_percent", "require_gps_check",
+            "checkin_reminder_at", "off_days",
+        )
+
+    def validate_off_days(self, value):
+        """"5,6" for Friday and Saturday. Stored sorted, without repeats."""
+        parts = [part.strip() for part in str(value).split(",") if part.strip()]
+        if not all(part.isdigit() and 1 <= int(part) <= 7 for part in parts):
+            raise serializers.ValidationError("Use weekday numbers 1 to 7, separated by commas.")
+        return ",".join(str(day) for day in sorted({int(part) for part in parts}))
 
 
 class ReasonSerializer(serializers.ModelSerializer):

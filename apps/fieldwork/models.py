@@ -1,3 +1,5 @@
+from datetime import time
+
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
@@ -26,6 +28,14 @@ class FieldSettings(CompanyOwned, TimeStampedModel):
         default=False,
         help_text="Reps must use app 1.3.0 or later, which checks for fake GPS, to check in.",
     )
+    checkin_reminder_at = models.TimeField(
+        null=True, blank=True, default=time(10, 0),
+        help_text="Reps who haven't checked in by this time get a reminder on their phone. Empty turns it off.",
+    )
+    off_days = models.CharField(
+        max_length=20, blank=True, default="5",
+        help_text="Weekly days off, as ISO weekday numbers (1 Monday … 7 Sunday), comma separated. No reminders on these days.",
+    )
 
     class Meta:
         constraints = [
@@ -36,6 +46,9 @@ class FieldSettings(CompanyOwned, TimeStampedModel):
     def load(cls):
         """The current company's rules, made with the defaults the first time."""
         return cls.objects.get_or_create()[0]
+
+    def off_day_numbers(self):
+        return {int(part) for part in self.off_days.split(",") if part.strip().isdigit()}
 
 
 class NonProductiveReason(CompanyOwned, TimeStampedModel):

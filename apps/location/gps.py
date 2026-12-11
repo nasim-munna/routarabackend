@@ -48,9 +48,14 @@ def parse_accuracy(value):
 
 
 def record_alert(user, kind, source, latitude=None, longitude=None, detail="", blocked=False):
-    return GpsAlert.objects.create(
+    """Keeps the alert and tells the rep's managers on their phones."""
+    from notification.services import notify_gps_alert
+
+    alert = GpsAlert.objects.create(
         user=user, kind=kind, source=source, latitude=latitude, longitude=longitude, detail=detail[:200], blocked=blocked
     )
+    notify_gps_alert(alert)
+    return alert
 
 
 class FakeLocation(ClientException):

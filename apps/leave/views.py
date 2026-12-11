@@ -11,6 +11,7 @@ from common.permissions import role_required
 from common.response import success_response
 from common.roles import Role
 from common.viewsets import STAFF_ROLES
+from notification.services import notify_decision
 from users.selectors import visible_field_staff
 
 from .models import Decision, LeaveRequest
@@ -56,6 +57,7 @@ class StaffRequestViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins
         record.status = Decision.APPROVED
         record.decided_by = request.user
         record.save(update_fields=["status", "decided_by", "updated_at"])
+        notify_decision(record)
         return Response(self.get_serializer(record).data)
 
     @action(detail=True, methods=["post"])
@@ -68,6 +70,7 @@ class StaffRequestViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins
         record.decided_by = request.user
         record.rejection_reason = reason[:300]
         record.save(update_fields=["status", "decided_by", "rejection_reason", "updated_at"])
+        notify_decision(record)
         return Response(self.get_serializer(record).data)
 
     @action(detail=True, methods=["post"])

@@ -136,4 +136,11 @@ def send_message(conversation_id, user, text):
     message = Message.objects.create(conversation=conversation, sender=user, message=text[:2000])
     conversation.last_message = message
     conversation.save(update_fields=["last_message", "updated_at"])
+
+    from notification.services import notify_new_message
+
+    notify_new_message(
+        {"sender": user.id, "sender_name": user.get_full_name() or user.email, "message": message.message, "conversation_id": conversation.id},
+        list(conversation.participants.values_list("user_id", flat=True)),
+    )
     return message

@@ -383,6 +383,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "location.tasks.flush_location_snapshots",
         "schedule": 60,  # the task itself follows the admin's snapshot interval
     },
+    "checkin-reminders": {
+        "task": "notification.tasks.checkin_reminders",
+        "schedule": 300,
+    },
     "auto-checkout-stale-users": {
         "task": "attendance.tasks.auto_checkout_stale_users",
         "schedule": 60,
