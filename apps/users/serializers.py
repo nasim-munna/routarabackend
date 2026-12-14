@@ -93,11 +93,11 @@ def _check_field_user_limit(role):
     if role not in (Role.EMPLOYEE, Role.MANAGER):
         return
     company = Company.objects.get(pk=require_company_id())
-    limit = company.field_user_limit
+    limit = company.user_limit()
     if limit is not None and company.field_user_count() >= limit:
         raise ClientException(
             f"Your plan allows {limit} field users (reps and managers), and all are in use. "
-            "Contact Metaboxsoft to upgrade your plan."
+            "An admin can move to a bigger plan under Billing."
         )
 
 

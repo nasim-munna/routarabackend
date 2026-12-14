@@ -82,7 +82,8 @@ def test_suspending_stops_the_company_and_activating_lets_it_back(owner, client_
     assert owner_client.post(f"/api/v1/owner/companies/{company.id}/activate", {}, format="json").status_code == 200
     assert admin.get("/api/v1/outlet-channels").status_code == 200
     company.refresh_from_db()
-    assert company.status == Company.Status.ACTIVE and company.trial_ends_at is None
+    # Back on its trial, which hadn't ended.
+    assert company.status == Company.Status.TRIAL and company.trial_ends_at is not None
     assert list(OwnerAction.objects.filter(company=company).values_list("action", flat=True)) == ["ACTIVATED", "SUSPENDED"]
 
 
@@ -98,13 +99,13 @@ def test_an_ended_trial_stops_the_company_until_extended(owner, client_company):
     assert admin.get("/api/v1/outlet-channels").status_code == 200
 
 
-def test_owner_changes_the_plan(owner, client_company):
+def test_owner_changes_the_user_limit(owner, client_company):
     company, _ = client_company
     owner_client = token_client("me@routara.test")
-    response = owner_client.patch(f"/api/v1/owner/companies/{company.id}", {"plan": "GROWTH", "fieldUserLimit": 50}, format="json")
+    response = owner_client.patch(f"/api/v1/owner/companies/{company.id}", {"fieldUserLimit": 50}, format="json")
     assert response.status_code == 200
     company.refresh_from_db()
-    assert (company.plan, company.field_user_limit) == ("GROWTH", 50)
+    assert (company.field_user_limit, company.user_limit()) == (50, 50)
     assert owner_client.patch(f"/api/v1/owner/companies/{company.id}", {"fieldUserLimit": 0}, format="json").status_code == 400
 
 

@@ -7,7 +7,13 @@ PAUSED_MESSAGES = {
     "SUSPENDED": "Your company's Metaboxsoft SalesTracker account is paused. Please contact Metaboxsoft to turn it back on.",
     "TRIAL_ENDED": "Your free trial has ended. Contact Metaboxsoft to choose a plan and keep going.",
     "UNPAID": "Your Metaboxsoft SalesTracker invoice is overdue. An admin can pay it from Billing to turn everything back on.",
+    "CANCELLED": "Your company's Metaboxsoft SalesTracker plan has ended. An admin can choose a plan under Billing to turn everything back on.",
 }
+
+
+class NotInPlan(APIException):
+    status_code = 403
+    default_code = "module_not_in_plan"
 
 
 class CompanyPaused(APIException):
@@ -38,4 +44,18 @@ class CompanyJWTAuthentication(JWTAuthentication):
             message = paused_message(user)
             if message:
                 raise CompanyPaused(message)
+        self.check_module(request, user)
         return result
+
+    @staticmethod
+    def check_module(request, user):
+        """Parts of SalesTracker that aren't in the company's plan answer 403."""
+        from billing.modules import MODULES, module_for_path
+
+        if user.role == Role.PLATFORM_OWNER or user.company_id is None:
+            return
+        module = module_for_path(request.path)
+        if module and not user.company.has_module(module):
+            raise NotInPlan(
+                f"{MODULES[module]['name']} isn't in your plan. An admin can move to a plan that has it under Billing."
+            )

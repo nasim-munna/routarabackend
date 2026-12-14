@@ -102,6 +102,7 @@ class BootstrapView(FieldView):
                 "reasons": list(NonProductiveReason.objects.filter(is_active=True).values("id", "name")),
                 "channels": list(OutletChannel.objects.filter(is_active=True).values("id", "name")),
                 "visited_outlet_ids": list(Visit.objects.filter(employee=user, date=day).values_list("outlet_id", flat=True).distinct()),
+                "modules": user.company.modules(),
             }
         )
 

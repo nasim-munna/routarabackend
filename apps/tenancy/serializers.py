@@ -47,11 +47,22 @@ class SignupSerializer(serializers.Serializer):
 class CompanySerializer(serializers.ModelSerializer):
     trial_days_left = serializers.SerializerMethodField()
     paused_message = serializers.SerializerMethodField()
+    plan = serializers.SerializerMethodField()
+    modules = serializers.SerializerMethodField()
+    paid_until = serializers.DateField(read_only=True)
+    delete_data_on = serializers.DateField(read_only=True)
 
     class Meta:
         model = Company
-        fields = ("id", "name", "phone", "status", "plan", "trial_ends_at", "trial_days_left", "paused_message")
-        read_only_fields = ("id", "status", "plan", "trial_ends_at", "trial_days_left", "paused_message")
+        fields = ("id", "name", "phone", "status", "plan", "modules", "trial_ends_at", "trial_days_left", "paid_until",
+                  "delete_data_on", "paused_message")
+        read_only_fields = ("id", "status", "trial_ends_at")
+
+    def get_plan(self, obj):
+        return obj.plan.name if obj.plan_id else None
+
+    def get_modules(self, obj):
+        return obj.modules()
 
     def get_trial_days_left(self, obj):
         return obj.trial_days_left()

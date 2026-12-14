@@ -45,6 +45,12 @@ class OwnerView(APIView):
         OwnerAction.objects.create(owner=self.request.user, company=company, action=action, detail=detail[:300])
 
 
+def _pending_payments(company):
+    from billing.models import PaymentSubmission
+
+    return PaymentSubmission.all_companies.filter(company=company, status=PaymentSubmission.Status.PENDING).count()
+
+
 def company_row(company):
     from fieldwork.models import Order
     from users.models import User
@@ -58,11 +64,18 @@ def company_row(company):
         "phone": company.phone,
         "status": company.status,
         "blocked_reason": company.blocked_reason(),
-        "plan": company.plan,
+        "plan": {"id": company.plan.id, "name": company.plan.name} if company.plan else None,
+        "billing_cycle": company.billing_cycle,
+        "paid_until": company.paid_until,
+        "pending_plan": {"id": company.pending_plan.id, "name": company.pending_plan.name} if company.pending_plan else None,
+        "cancel_at_period_end": company.cancel_at_period_end,
         "price_per_field_user": str(company.monthly_price()),
         "own_price": company.price_per_field_user is not None,
         "field_user_limit": company.field_user_limit,
-        "next_invoice_on": company.next_invoice_on,
+        "user_limit": company.user_limit(),
+        "delete_data_on": company.delete_data_on,
+        "data_deleted_at": company.data_deleted_at,
+        "pending_payments": _pending_payments(company),
         "field_users": company.field_user_count(),
         "people": people.count(),
         "trial_ends_at": company.trial_ends_at,
@@ -82,8 +95,9 @@ class CompanyListView(OwnerView):
         return success_response("Companies retrieved successfully", [company_row(company) for company in companies])
 
 
-class PlanSerializer(serializers.Serializer):
-    plan = serializers.ChoiceField(choices=Company.Plan.choices, required=False)
+class LimitsSerializer(serializers.Serializer):
+    """This company's own terms, on top of its plan."""
+
     field_user_limit = serializers.IntegerField(min_value=1, allow_null=True, required=False)
     price_per_field_user = serializers.DecimalField(
         max_digits=10, decimal_places=2, min_value=Decimal("0"), allow_null=True, required=False
@@ -111,7 +125,7 @@ class CompanyDetailView(OwnerView):
 
     def patch(self, request, company_id):
         company = self.company(company_id)
-        serializer = PlanSerializer(data=request.data)
+        serializer = LimitsSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         changes = serializer.validated_data
         if not changes:
@@ -119,9 +133,9 @@ class CompanyDetailView(OwnerView):
         for field, value in changes.items():
             setattr(company, field, value)
         company.save(update_fields=[*changes, "updated_at"])
-        limit = company.field_user_limit or "no limit"
-        self.record(company, "PLAN", f"{company.get_plan_display()}, {limit} field users, ৳{company.monthly_price()} each")
-        return success_response("Plan updated", company_row(company))
+        limit = company.user_limit() or "no limit"
+        self.record(company, "TERMS", f"{limit} field users, ৳{company.monthly_price()} each")
+        return success_response("Saved", company_row(company))
 
 
 class ExtendTrialView(OwnerView):
@@ -134,26 +148,35 @@ class ExtendTrialView(OwnerView):
         if not 1 <= days <= 365:
             raise ClientException("Extend by 1 to 365 days.")
         start = max(timezone.now(), company.trial_ends_at or timezone.now())
+        from billing.services import reactivated
+
         company.status = Company.Status.TRIAL
         company.trial_ends_at = start + timedelta(days=days)
-        company.save(update_fields=["status", "trial_ends_at", "updated_at"])
+        company.suspension_reason = ""
+        reactivated(company)
+        company.save()
         self.record(company, "TRIAL_EXTENDED", f"{days} days, until {company.trial_ends_at:%d %b %Y}")
         return success_response("Trial extended", company_row(company))
 
 
 class ActivateView(OwnerView):
-    """Marks the company as paying: no trial end, nothing blocked, and monthly
-    invoices from today (the first one straight away)."""
+    """Lifts a pause: back to its paid plan, or its trial if that hasn't
+    ended. A company with neither needs a plan or a longer trial instead."""
 
     def post(self, request, company_id):
-        from billing.services import start_billing
+        from billing.services import reactivated
 
         company = self.company(company_id)
-        company.status = Company.Status.ACTIVE
-        company.trial_ends_at = None
+        today = business_date()
+        if company.plan_id and company.paid_until and company.paid_until >= today:
+            company.status = Company.Status.ACTIVE
+        elif company.plan_id is None and company.trial_ends_at and company.trial_ends_at > timezone.now():
+            company.status = Company.Status.TRIAL
+        else:
+            raise ClientException("This company has no paid time or trial left. Give it a plan or extend its trial.")
         company.suspension_reason = ""
-        company.save(update_fields=["status", "trial_ends_at", "suspension_reason", "updated_at"])
-        start_billing(company)
+        reactivated(company)
+        company.save()
         self.record(company, "ACTIVATED", str(request.data.get("note") or ""))
         return success_response("Company is active", company_row(company))
 
@@ -166,7 +189,8 @@ class SuspendView(OwnerView):
         company = self.company(company_id)
         company.status = Company.Status.SUSPENDED
         company.suspension_reason = ""
-        company.save(update_fields=["status", "suspension_reason", "updated_at"])
+        company.ended_at = timezone.now()
+        company.save(update_fields=["status", "suspension_reason", "ended_at", "updated_at"])
         self.record(company, "SUSPENDED", str(request.data.get("note") or ""))
         return success_response("Company suspended", company_row(company))
 

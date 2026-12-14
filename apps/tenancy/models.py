@@ -14,26 +14,38 @@ class Company(TimeStampedModel):
         TRIAL = "TRIAL", "Trial"
         ACTIVE = "ACTIVE", "Active"
         SUSPENDED = "SUSPENDED", "Suspended"
-
-    class Plan(models.TextChoices):
-        STARTER = "STARTER", "Starter"
-        GROWTH = "GROWTH", "Growth"
-        ENTERPRISE = "ENTERPRISE", "Enterprise"
+        CANCELLED = "CANCELLED", "Cancelled"
 
     name = models.CharField(max_length=200)
     slug = models.SlugField(max_length=60, unique=True)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
     phone = models.CharField(max_length=50, blank=True)
     trial_ends_at = models.DateTimeField(null=True, blank=True, help_text="Empty for companies that aren't on a trial.")
-    plan = models.CharField(max_length=20, choices=Plan.choices, default=Plan.STARTER)
+    plan = models.ForeignKey(
+        "billing.Plan", on_delete=models.PROTECT, null=True, blank=True, related_name="companies",
+        help_text="Empty while on the free trial, which has every module.",
+    )
+    billing_cycle = models.CharField(max_length=10, default="MONTHLY", help_text="MONTHLY or YEARLY.")
+    paid_until = models.DateField(null=True, blank=True, help_text="Last day the company has paid for.")
+    pending_plan = models.ForeignKey(
+        "billing.Plan", on_delete=models.PROTECT, null=True, blank=True, related_name="+",
+        help_text="A smaller plan, or another billing cycle, starting at the next renewal.",
+    )
+    pending_cycle = models.CharField(max_length=10, blank=True)
+    cancel_at_period_end = models.BooleanField(default=False, help_text="Stops at paid_until instead of renewing.")
+    ended_at = models.DateTimeField(null=True, blank=True, help_text="When the company stopped: trial ended, paused or cancelled.")
+    delete_data_on = models.DateField(
+        null=True, blank=True, help_text="Everything the company has is deleted on this day, unless it comes back first.",
+    )
+    deletion_notices_sent = models.PositiveSmallIntegerField(default=0)
+    data_deleted_at = models.DateTimeField(null=True, blank=True, help_text="When its data was deleted. Invoices are kept.")
     field_user_limit = models.PositiveIntegerField(
-        null=True, blank=True, help_text="How many reps and managers the plan allows. Empty means no limit.",
+        null=True, blank=True, help_text="This company's own limit on reps and managers. Empty uses the plan's.",
     )
     price_per_field_user = models.DecimalField(
         max_digits=10, decimal_places=2, null=True, blank=True,
         help_text="Taka per field user per month. Empty uses the plan's price.",
     )
-    next_invoice_on = models.DateField(null=True, blank=True, help_text="When the next monthly invoice is issued.")
     suspension_reason = models.CharField(
         max_length=20, blank=True, help_text="UNPAID when paused for an overdue invoice, so paying reopens it.",
     )
@@ -51,6 +63,8 @@ class Company(TimeStampedModel):
 
         if self.status == self.Status.SUSPENDED:
             return "UNPAID" if self.suspension_reason == "UNPAID" else "SUSPENDED"
+        if self.status == self.Status.CANCELLED:
+            return "CANCELLED"
         if self.status == self.Status.TRIAL and self.trial_ends_at and self.trial_ends_at <= (now or timezone.now()):
             return "TRIAL_ENDED"
         return None
@@ -60,19 +74,39 @@ class Company(TimeStampedModel):
         from common.roles import Role
         from users.models import User
 
-        return User.objects.filter(
-            company=self, is_deleted=False, role__in=(Role.EMPLOYEE, Role.MANAGER)
-        ).count()
+        from .context import all_companies
 
-    def monthly_price(self):
+        with all_companies():
+            return User.objects.filter(
+                company=self, is_deleted=False, role__in=(Role.EMPLOYEE, Role.MANAGER)
+            ).count()
+
+    def monthly_price(self, plan=None):
         """Taka per field user per month: the company's own price, or its plan's."""
         from decimal import Decimal
 
-        from django.conf import settings
-
         if self.price_per_field_user is not None:
             return self.price_per_field_user
-        return Decimal(settings.PLAN_PRICES[self.plan])
+        plan = plan or self.plan
+        return plan.price_per_user if plan else Decimal("0")
+
+    def modules(self):
+        """The modules this company can use. The free trial has them all."""
+        from billing import modules
+
+        if self.plan_id is None:
+            return list(modules.ALL)
+        return modules.clean(self.plan.modules)
+
+    def has_module(self, code):
+        return code in self.modules()
+
+    def user_limit(self):
+        """How many field users the company may have: its own limit if the
+        owner set one, otherwise its plan's. None means no limit."""
+        if self.field_user_limit is not None:
+            return self.field_user_limit
+        return self.plan.max_field_users if self.plan_id else None
 
     def trial_days_left(self, now=None):
         if self.status != self.Status.TRIAL or self.trial_ends_at is None:

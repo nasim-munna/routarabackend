@@ -337,7 +337,12 @@ DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "Metaboxsoft SalesTracker <no-rep
 
 # Taka per field user per month, by plan. The owner console can set a
 # different price for any one company.
-PLAN_PRICES = {"STARTER": "450", "GROWTH": "400", "ENTERPRISE": "350"}
+# Renewal invoices are issued this many days before the paid period ends.
+RENEW_DAYS_BEFORE = 7
+# A company that has stopped (trial over, paused, cancelled) keeps its data
+# this long, and its admins are emailed this many days before it's deleted.
+DATA_RETENTION_DAYS = int(env("DATA_RETENTION_DAYS", "90"))
+DELETION_NOTICE_DAYS = (30, 7, 1)
 # Days a company has to pay an invoice, and the days after the due date when
 # reminders go out. After the last reminder the company is paused.
 INVOICE_DUE_DAYS = 7
