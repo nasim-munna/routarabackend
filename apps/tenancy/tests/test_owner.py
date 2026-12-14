@@ -149,3 +149,41 @@ def test_owner_is_never_put_into_the_only_company(monkeypatch):
     call_command("create_owner", "solo@routara.test")
     with all_companies():
         assert User.objects.get(email="solo@routara.test").company_id is None
+
+
+def test_owner_sees_the_company_email_and_phone(owner, client_company):
+    company, admin = client_company
+    company.phone = "01711111111"
+    company.save()
+    data = body(token_client("me@routara.test").get(f"/api/v1/owner/companies/{company.id}"))["data"]
+    # Older companies show their first owner admin's email.
+    assert (data["email"], data["phone"]) == ("admin@client.test", "01711111111")
+
+
+def test_support_contacts_are_set_by_the_owner_and_seen_by_every_company(owner, client_company):
+    company, _ = client_company
+    owner_client = token_client("me@routara.test")
+    admin = token_client("admin@client.test")
+    assert admin.post("/api/v1/owner/support-contacts", {"label": "Hack", "phone": "1"}, format="json").status_code == 403
+
+    empty = owner_client.post("/api/v1/owner/support-contacts", {"label": "Emergency"}, format="json")
+    assert empty.status_code == 400  # needs a way to reach someone
+    made = owner_client.post("/api/v1/owner/support-contacts", {
+        "label": "Emergency support", "name": "Nasim", "phone": "01700000001", "whatsapp": "01700000001", "hours": "24/7",
+    }, format="json")
+    assert made.status_code == 201, made.content
+    contact = body(made)["data"]
+    owner_client.post("/api/v1/owner/support-contacts", {"label": "Hidden", "email": "x@metaboxsoft.test", "isActive": False}, format="json")
+
+    seen = body(admin.get("/api/v1/support-contacts"))["data"]
+    assert [row["label"] for row in seen] == ["Emergency support"] and seen[0]["phone"] == "01700000001"
+
+    # Still there while the company is paused, when it's needed most.
+    company.status = Company.Status.SUSPENDED
+    company.save()
+    assert admin.get("/api/v1/support-contacts").status_code == 200
+
+    owner_client.patch(f"/api/v1/owner/support-contacts/{contact['id']}", {"hours": "9am to 9pm"}, format="json")
+    assert body(admin.get("/api/v1/support-contacts"))["data"][0]["hours"] == "9am to 9pm"
+    assert owner_client.delete(f"/api/v1/owner/support-contacts/{contact['id']}").status_code == 200
+    assert body(admin.get("/api/v1/support-contacts"))["data"] == []

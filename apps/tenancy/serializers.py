@@ -1,3 +1,5 @@
+import re
+
 from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
@@ -15,6 +17,13 @@ class SignupSerializer(serializers.Serializer):
     phone = serializers.CharField(max_length=50)
     password = serializers.CharField(write_only=True)
     confirm_password = serializers.CharField(write_only=True)
+
+    def validate_phone(self, value):
+        value = value.strip()
+        digits = re.sub(r"\D", "", value)
+        if not 10 <= len(digits) <= 15:
+            raise ClientException("Enter a phone number we can call, such as 01712345678.")
+        return value
 
     def validate(self, attrs):
         from users.accounts import records_of
@@ -41,6 +50,20 @@ class SignupSerializer(serializers.Serializer):
         if not low <= len(attrs["password"]) <= high:
             raise ClientException(f"Password length must be {low} to {high} characters long.")
         validate_password(attrs["password"])
+        return attrs
+
+
+class SignupWithCodeSerializer(SignupSerializer):
+    """The same form plus the code emailed to prove the address is theirs."""
+
+    code = serializers.CharField(max_length=10)
+
+    def validate(self, attrs):
+        from .verification import check_code
+
+        code = attrs.pop("code")
+        attrs = super().validate(attrs)
+        check_code(attrs["email"], code)
         return attrs
 
 

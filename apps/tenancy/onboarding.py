@@ -41,6 +41,7 @@ def start_company(*, company_name, first_name, email, phone, last_name="", passw
             name=company_name,
             slug=unique_slug(company_name),
             phone=phone,
+            email=email,
             status=Company.Status.TRIAL,
             trial_ends_at=timezone.now() + timedelta(days=TRIAL_DAYS),
             field_user_limit=TRIAL_FIELD_USERS,

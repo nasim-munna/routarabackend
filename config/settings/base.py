@@ -219,6 +219,7 @@ REST_FRAMEWORK = {
     # overall limits; password emails are also limited per email address.
     "DEFAULT_THROTTLE_RATES": {
         "signup": "60/hour",
+        "signup_code_per_address": "6/hour",
         "password_email": "120/hour",
         "password_email_per_address": "5/hour",
         "login": "1200/hour",

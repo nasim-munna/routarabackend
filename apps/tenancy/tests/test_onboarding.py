@@ -48,9 +48,21 @@ def client_for(user):
     return client
 
 
-def sign_up(django_capture_on_commit_callbacks, **changes):
+def emailed_code(django_capture_on_commit_callbacks, **changes):
+    """Asks for a sign-up code and reads it from the email."""
+    mail.outbox.clear()
     with django_capture_on_commit_callbacks(execute=True):
-        return APIClient().post("/api/v1/auth/signup", {**SIGNUP, **changes}, format="json")
+        response = APIClient().post("/api/v1/auth/signup/code", {**SIGNUP, **changes}, format="json")
+    assert response.status_code == 200, response.content
+    return re.search(r"\b(\d{6})\b", mail.outbox[-1].body).group(1)
+
+
+def sign_up(django_capture_on_commit_callbacks, code=None, **changes):
+    if code is None:
+        code = emailed_code(django_capture_on_commit_callbacks, **changes) if not changes else "000000"
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        return APIClient().post("/api/v1/auth/signup", {**SIGNUP, **changes, "code": code}, format="json")
 
 
 def link_in(message):
@@ -66,6 +78,7 @@ def test_sign_up_starts_a_trial_company_with_its_own_admin(django_capture_on_com
 
     company = Company.objects.get(pk=data["company"]["id"])
     assert company.status == Company.Status.TRIAL and company.trial_days_left() == 14
+    assert (company.email, company.phone) == ("rina@fresh.test", "01700000000")
     with use_company(company):
         assert sorted(NonProductiveReason.objects.values_list("name", flat=True)) == DEFAULT_REASONS
     assert len(mail.outbox) == 1 and "Fresh Foods Ltd" in mail.outbox[0].subject
@@ -89,12 +102,50 @@ def test_sign_up_checks_its_form(django_capture_on_commit_callbacks, changes):
 def test_an_existing_login_can_start_another_company(django_capture_on_commit_callbacks):
     User.objects.create_user(email="rina@fresh.test", password=PASSWORD, role=Role.ADMIN)
 
-    wrong = sign_up(django_capture_on_commit_callbacks, password="not-hers-99", confirmPassword="not-hers-99")
+    with django_capture_on_commit_callbacks(execute=True):
+        wrong = APIClient().post("/api/v1/auth/signup/code", {**SIGNUP, "password": "not-hers-99", "confirmPassword": "not-hers-99"}, format="json")
     assert wrong.status_code == 400 and "already has a Metaboxsoft SalesTracker login" in body(wrong)["message"]
+    assert mail.outbox == []  # no code for a wrong password
 
     response = sign_up(django_capture_on_commit_callbacks)
     assert response.status_code == 201
     assert len(body(response)["data"]["companies"]) == 2
+
+
+def test_sign_up_needs_the_emailed_code(django_capture_on_commit_callbacks):
+    code = emailed_code(django_capture_on_commit_callbacks)
+    assert "SalesTracker code" in mail.outbox[-1].subject and mail.outbox[-1].to == ["rina@fresh.test"]
+    wrong = "111111" if code != "111111" else "222222"
+    assert sign_up(django_capture_on_commit_callbacks, code=wrong).status_code == 400
+    # The code belongs to the email it was sent to.
+    assert sign_up(django_capture_on_commit_callbacks, code=code, email="other@fresh.test").status_code == 400
+    assert not Company.objects.filter(name="Fresh Foods Ltd").exists()
+    assert sign_up(django_capture_on_commit_callbacks, code=code).status_code == 201
+    # A code works once.
+    cache.clear()
+    assert sign_up(django_capture_on_commit_callbacks, code=code, companyName="Second Co").status_code == 400
+
+
+def test_too_many_wrong_codes_kill_the_code(django_capture_on_commit_callbacks):
+    code = emailed_code(django_capture_on_commit_callbacks)
+    wrong = "111111" if code != "111111" else "222222"
+    for _ in range(5):
+        sign_up(django_capture_on_commit_callbacks, code=wrong)
+    response = sign_up(django_capture_on_commit_callbacks, code=code)
+    assert response.status_code == 400 and "expired" in body(response)["message"]
+
+
+def test_asking_for_codes_again_has_to_wait(django_capture_on_commit_callbacks):
+    emailed_code(django_capture_on_commit_callbacks)
+    again = APIClient().post("/api/v1/auth/signup/code", SIGNUP, format="json")
+    assert again.status_code == 400 and "wait a minute" in body(again)["message"]
+
+
+@pytest.mark.parametrize("phone", ["", "123", "call me"])
+def test_sign_up_needs_a_real_phone(phone):
+    response = APIClient().post("/api/v1/auth/signup/code", {**SIGNUP, "phone": phone}, format="json")
+    assert response.status_code == 400
+    assert mail.outbox == []
 
 
 def test_forgotten_password_link_works_once(django_capture_on_commit_callbacks):

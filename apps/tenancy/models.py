@@ -20,6 +20,7 @@ class Company(TimeStampedModel):
     slug = models.SlugField(max_length=60, unique=True)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
     phone = models.CharField(max_length=50, blank=True)
+    email = models.EmailField(blank=True, help_text="Who signed the company up, checked with an emailed code.")
     trial_ends_at = models.DateTimeField(null=True, blank=True, help_text="Empty for companies that aren't on a trial.")
     plan = models.ForeignKey(
         "billing.Plan", on_delete=models.PROTECT, null=True, blank=True, related_name="companies",
@@ -223,6 +224,27 @@ class CompanyOwned(models.Model):
     def save(self, *args, **kwargs):
         self.fill_company()
         super().save(*args, **kwargs)
+
+
+class SupportContact(TimeStampedModel):
+    """Who customers can reach at Metaboxsoft, shown behind the contact
+    button in every company's panel. Set by the platform owner."""
+
+    label = models.CharField(max_length=80, help_text='What it is for, such as "Emergency support".')
+    name = models.CharField(max_length=120, blank=True)
+    phone = models.CharField(max_length=50, blank=True)
+    whatsapp = models.CharField(max_length=50, blank=True)
+    email = models.EmailField(blank=True)
+    hours = models.CharField(max_length=120, blank=True, help_text='When to call, such as "Every day, 9am to 9pm".')
+    note = models.CharField(max_length=300, blank=True)
+    is_active = models.BooleanField(default=True)
+    sort_order = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["sort_order", "id"]
+
+    def __str__(self):
+        return self.label
 
 
 class Counter(models.Model):

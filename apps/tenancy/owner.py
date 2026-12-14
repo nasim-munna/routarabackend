@@ -18,7 +18,7 @@ from common.response import success_response
 from common.roles import Role
 
 from .context import all_companies
-from .models import Company, OwnerAction
+from .models import Company, OwnerAction, SupportContact
 
 ADMIN_ROLES = (Role.SUPER_ADMIN, Role.ADMIN)
 
@@ -45,6 +45,16 @@ class OwnerView(APIView):
         OwnerAction.objects.create(owner=self.request.user, company=company, action=action, detail=detail[:300])
 
 
+def _first_admin_email(company):
+    from users.models import User
+
+    with all_companies():
+        return (
+            User.objects.filter(company=company, is_deleted=False, role=Role.SUPER_ADMIN)
+            .order_by("id").values_list("email", flat=True).first()
+        ) or ""
+
+
 def _pending_payments(company):
     from billing.models import PaymentSubmission
 
@@ -62,6 +72,7 @@ def company_row(company):
         "name": company.name,
         "slug": company.slug,
         "phone": company.phone,
+        "email": company.email or _first_admin_email(company),
         "status": company.status,
         "blocked_reason": company.blocked_reason(),
         "plan": {"id": company.plan.id, "name": company.plan.name} if company.plan else None,
@@ -215,3 +226,41 @@ class SupportSignInView(OwnerView):
         self.record(company, "SUPPORT_SIGN_IN", f"as {admin.email}")
         refresh = PeopleTrackerTokenObtainPairSerializer.get_token(admin)
         return signed_in(f"Signed in as {admin.email}", admin, str(refresh.access_token), str(refresh))
+
+
+class SupportContactSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SupportContact
+        fields = ("id", "label", "name", "phone", "whatsapp", "email", "hours", "note", "is_active", "sort_order")
+        read_only_fields = ("id",)
+
+    def validate(self, attrs):
+        merged = {field: attrs.get(field, getattr(self.instance, field, "")) for field in ("phone", "whatsapp", "email")}
+        if not any(str(value or "").strip() for value in merged.values()):
+            raise ClientException("Give at least a phone, WhatsApp number or email.")
+        return attrs
+
+
+class OwnerSupportContactsView(OwnerView):
+    """Who customers can reach, shown behind the contact button in their panel."""
+
+    def get(self, request):
+        return success_response("Contacts retrieved successfully", SupportContactSerializer(SupportContact.objects.all(), many=True).data)
+
+    def post(self, request):
+        serializer = SupportContactSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return success_response("Contact saved", serializer.data, status=201)
+
+
+class OwnerSupportContactView(OwnerView):
+    def patch(self, request, contact_id):
+        serializer = SupportContactSerializer(get_object_or_404(SupportContact, pk=contact_id), data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return success_response("Contact saved", serializer.data)
+
+    def delete(self, request, contact_id):
+        get_object_or_404(SupportContact, pk=contact_id).delete()
+        return success_response("Contact removed")
