@@ -13,6 +13,7 @@ from django.core.management import call_command
 from rest_framework.test import APIClient
 
 from billing import services, sslcommerz
+from billing.modules import MODULES
 from billing.models import Invoice, Payment, PaymentAccount, PaymentSubmission, Plan
 from billing.services import add_month, run_billing
 from common.dates import business_date
@@ -502,3 +503,31 @@ def test_add_month_keeps_to_real_dates():
     assert add_month(date(2026, 1, 31)) == date(2026, 2, 28)
     assert add_month(date(2026, 12, 15)) == date(2027, 1, 15)
     assert services.period_end(date(2026, 3, 1), "YEARLY") == date(2027, 2, 28)
+
+
+def test_plan_changes_and_owner_trials_reach_the_company_at_once(owner, customer, admin):
+    starter = paid_plan(customer, "starter")
+    rep = token_client("rep0@paying.test")
+    assert admin.get("/api/v1/offers").status_code == 403
+    assert "offers" not in body(rep.get("/api/v1/field/bootstrap"))["data"]["modules"]
+
+    # The owner adds Offers to Starter, and raises its user limit and price.
+    starter_plan = plan("starter")
+    changed = owner.patch(f"/api/v1/owner/plans/{starter_plan.id}", {
+        "modules": [*starter_plan.modules, "offers"], "maxFieldUsers": 2, "pricePerUser": "350",
+    }, format="json")
+    assert changed.status_code == 200, changed.content
+    assert admin.get("/api/v1/offers").status_code == 200
+    assert "offers" in body(rep.get("/api/v1/field/bootstrap"))["data"]["modules"]
+    assert fresh(starter).user_limit() == 2
+    # Taking it away closes it again, for the web panel and the app alike.
+    owner.patch(f"/api/v1/owner/plans/{starter_plan.id}", {"modules": starter_plan.modules}, format="json")
+    assert rep.get("/api/v1/offers").status_code == 403
+
+    # A two-month trial from the owner opens everything, with no user limit.
+    assert owner.post(f"/api/v1/owner/companies/{customer.id}/extend-trial", {"days": 60}, format="json").status_code == 200
+    company = fresh(customer)
+    assert company.status == Company.Status.TRIAL and company.trial_days_left() >= 59
+    assert company.user_limit() is None
+    assert admin.get("/api/v1/offers").status_code == 200 and admin.get("/api/v1/stock").status_code != 403
+    assert set(body(rep.get("/api/v1/field/bootstrap"))["data"]["modules"]) == set(MODULES)

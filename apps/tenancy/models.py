@@ -92,10 +92,11 @@ class Company(TimeStampedModel):
         return plan.price_per_user if plan else Decimal("0")
 
     def modules(self):
-        """The modules this company can use. The free trial has them all."""
+        """The modules this company can use. A free trial has them all, also
+        when the owner gives a trial to a company that already has a plan."""
         from billing import modules
 
-        if self.plan_id is None:
+        if self.plan_id is None or self.status == self.Status.TRIAL:
             return list(modules.ALL)
         return modules.clean(self.plan.modules)
 
@@ -107,7 +108,9 @@ class Company(TimeStampedModel):
         owner set one, otherwise its plan's. None means no limit."""
         if self.field_user_limit is not None:
             return self.field_user_limit
-        return self.plan.max_field_users if self.plan_id else None
+        if self.plan_id is None or self.status == self.Status.TRIAL:
+            return None
+        return self.plan.max_field_users
 
     def trial_days_left(self, now=None):
         if self.status != self.Status.TRIAL or self.trial_ends_at is None:
