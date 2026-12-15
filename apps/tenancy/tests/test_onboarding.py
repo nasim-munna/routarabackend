@@ -218,13 +218,15 @@ def test_admins_rename_their_company_and_only_theirs():
 def test_setup_progress_follows_what_has_been_added():
     admin = User.objects.create_user(email="boss@x.test", password=PASSWORD, role=Role.ADMIN)
     progress = body(client_for(admin).get("/api/v1/company/setup-progress"))["data"]
-    assert progress["territories"] is False and progress["done"] is False
+    territories = next(step for step in progress["steps"] if step["key"] == "territories")
+    assert territories["done"] is False and progress["done"] is False
 
     from company.models import Division
 
     area = Area.objects.create(region=Region.objects.create(name="R", code="R"), name="A", code="A")
     Territory.objects.create(area=area, division=Division.objects.create(name="Dhaka"), name="T", code="T")
-    assert body(client_for(admin).get("/api/v1/company/setup-progress"))["data"]["territories"] is True
+    steps = body(client_for(admin).get("/api/v1/company/setup-progress"))["data"]["steps"]
+    assert next(step for step in steps if step["key"] == "territories")["done"] is True
 
 
 def test_trial_status_cant_be_changed_by_the_company():

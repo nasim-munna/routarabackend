@@ -21,6 +21,7 @@ class Company(TimeStampedModel):
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
     phone = models.CharField(max_length=50, blank=True)
     email = models.EmailField(blank=True, help_text="Who signed the company up, checked with an emailed code.")
+    setup_checklist_hidden = models.BooleanField(default=False, help_text="An admin hid the first-steps checklist.")
     trial_ends_at = models.DateTimeField(null=True, blank=True, help_text="Empty for companies that aren't on a trial.")
     plan = models.ForeignKey(
         "billing.Plan", on_delete=models.PROTECT, null=True, blank=True, related_name="companies",

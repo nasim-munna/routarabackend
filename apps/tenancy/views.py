@@ -96,25 +96,3 @@ class CompanyView(APIView):
 
     def _company(self):
         return Company.objects.get(pk=require_company_id())
-
-
-class SetupProgressView(APIView):
-    """How far a new company has got with setting up, for the panel's
-    getting-started list."""
-
-    permission_classes = [role_required(*ADMINS)]
-
-    def get(self, request):
-        from catalog.models import ProductPrice
-        from territory.models import Territory
-        from trade.models import Distributor, Outlet
-        from users.models import User
-
-        steps = {
-            "territories": Territory.objects.filter(is_active=True).exists(),
-            "distributors": Distributor.objects.filter(is_active=True).exists(),
-            "products": ProductPrice.objects.exists(),
-            "outlets": Outlet.objects.filter(is_active=True).exists(),
-            "team": User.objects.filter(is_deleted=False, role=Role.EMPLOYEE).exists(),
-        }
-        return success_response("Setup progress retrieved successfully", {**steps, "done": all(steps.values())})
